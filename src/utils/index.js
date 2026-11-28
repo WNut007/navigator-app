@@ -39,19 +39,31 @@ export async function resizePhoto(uri: string, maxSize = 1024): Promise<string> 
     const targetWidth = Math.floor(width * ratio);
     const targetHeight = Math.floor(height * ratio);
 
-    const resized = await ImageResizer.createResizedImage(
-        uri,
-        targetWidth,
-        targetHeight,
-        'JPEG',
-        80, // quality 0–100
-        0, // rotation
-        undefined, // let it pick a temp path
-        false,
-        { mode: 'contain' }
-    );
+    // ShipCode: on RN 0.86 the resizer's native module can be missing (the upstream patch reaches it the
+    // old way, which returns null): send the original photo then instead of failing the proof silently.
+    // The driver API accepts up to 10 MB per photo.
+    if (!ImageResizer || typeof ImageResizer.createResizedImage !== 'function') {
+        return uri;
+    }
 
-    return resized.uri;
+    try {
+        const resized = await ImageResizer.createResizedImage(
+            uri,
+            targetWidth,
+            targetHeight,
+            'JPEG',
+            80, // quality 0–100
+            0, // rotation
+            undefined, // let it pick a temp path
+            false,
+            { mode: 'contain' }
+        );
+
+        return resized.uri;
+    } catch (error) {
+        console.warn('[resizePhoto] resize unavailable, sending the original photo:', error?.message ?? error);
+        return uri;
+    }
 }
 
 export function navigatorConfig(key, defaultValue = null) {
