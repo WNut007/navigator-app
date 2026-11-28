@@ -1,12 +1,13 @@
 import { useState, useRef, useCallback } from 'react';
 import { useNavigation } from '@react-navigation/native';
-import { Image, Text, YStack, XStack, Spinner, useTheme } from 'tamagui';
+import { Image, Text, YStack, XStack, Spinner, Button, Input, useTheme } from 'tamagui';
 import { Order, Place } from '@fleetbase/sdk';
 import { titleize } from 'inflected';
 import { SectionHeader, SectionInfoLine } from '../components/Content';
 import { isNone, resizePhoto } from '../utils';
 import RNFS from 'react-native-fs';
 import { toast } from '../utils/toast';
+import { tr } from '../utils/tr';
 import { useTempStore } from '../contexts/TempStoreContext';
 import useDimensions from '../hooks/use-dimensions';
 import useFleetbase from '../hooks/use-fleetbase';
@@ -28,6 +29,9 @@ const ProofOfDeliveryScreen = ({ route }) => {
     const [isLoading, setIsLoading] = useState(false);
     const [loadingOverlayMessage, setLoadingOverlayMessage] = useState('Capturing Proof of Delivery...');
     const signatureScreenRef = useRef();
+    // ShipCode: QR typed by hand when the label can't be scanned — 'code' form, then a required 'photo'
+    const [manualStep, setManualStep] = useState<null | 'code' | 'photo'>(null);
+    const [manualCode, setManualCode] = useState('');
     const params = route.params ?? {};
     const activity = params.activity;
     const order = new Order(params.order, adapter);
@@ -111,12 +115,79 @@ const ProofOfDeliveryScreen = ({ route }) => {
         [adapter, navigation]
     );
 
+    const toJpegDataUrl = async (uri) => {
+        const smallUri = await resizePhoto(uri);
+        const base64 = await RNFS.readFile(String(smallUri).replace(/^file:\/\//, ''), 'base64');
+        return `data:image/jpeg;base64,${base64}`;
+    };
+
+    const handleManualPhoto = async (photos) => {
+        if (!photos?.length) {
+            return toast.error(tr('Take a photo of the label or the goods'));
+        }
+        setIsLoading(true);
+        try {
+            const photo = await toJpegDataUrl(photos[0].uri);
+            const proof = await adapter.post(`orders/${order.id}/capture-qr/${subject.id}`, { code: manualCode.trim(), manual: true, photo });
+            setValue('proof', { proof, activity, order: order.id, waypoint: waypoint?.id, entity: entity?.id });
+            navigation.goBack();
+        } catch (err) {
+            // wrong code: back to the form so the driver can correct it
+            toast.error(err.message ? tr(err.message) : tr('Unable to validate the code.'));
+            setManualStep('code');
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    if (method === 'scan' && manualStep === 'photo') {
+        return (
+            <YStack bg='$background' flex={1}>
+                <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor={isDarkMode ? '$textPrimary' : '$white'} />
+                <CustomHeader headerTransparent={true} headerShadowVisible={false} headerLeft={<BackButton onPress={() => setManualStep('code')} />} headerLeftStyle={{ paddingLeft: 10 }} />
+                <CameraCapture onDone={handleManualPhoto} />
+            </YStack>
+        );
+    }
+
+    if (method === 'scan' && manualStep === 'code') {
+        return (
+            <YStack bg='$background' flex={1} px='$4' pt='$9' space='$3'>
+                <CustomHeader headerTransparent={true} headerShadowVisible={false} headerLeft={<BackButton onPress={() => setManualStep(null)} />} headerLeftStyle={{ paddingLeft: 10 }} />
+                <Text fontSize='$6' fontWeight='bold' color='$textPrimary'>
+                    {tr('Enter the code by hand')}
+                </Text>
+                <Text color='$textSecondary'>{tr('Type the tracking number printed under the QR code. You will then take a photo of the label or the goods. The office will see that the code was entered by hand.')}</Text>
+                <Input
+                    size='$5'
+                    value={manualCode}
+                    onChangeText={setManualCode}
+                    placeholder={tr('Tracking number')}
+                    autoCapitalize='characters'
+                    autoCorrect={false}
+                    bg='$surface'
+                    color='$textPrimary'
+                />
+                <Button size='$5' bg='$primary' disabled={manualCode.trim().length < 4} opacity={manualCode.trim().length < 4 ? 0.5 : 1} onPress={() => setManualStep('photo')}>
+                    <Button.Text color='$white' fontWeight='bold'>
+                        {tr('Next: take a photo')}
+                    </Button.Text>
+                </Button>
+            </YStack>
+        );
+    }
+
     if (method === 'scan') {
         return (
             <YStack bg='transparent' flex={1}>
                 <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor={isDarkMode ? '$textPrimary' : '$white'} />
                 <CustomHeader headerTransparent={true} headerShadowVisible={false} headerLeft={<BackButton />} headerLeftStyle={{ paddingLeft: 10 }} />
                 <QrCodeScanner onScan={handleQrCodeScan} />
+                <YStack position='absolute' bottom={40} left={0} right={0} alignItems='center'>
+                    <Button size='$4' bg='rgba(0,0,0,0.6)' borderColor='$white' borderWidth={1} onPress={() => setManualStep('code')}>
+                        <Button.Text color='$white'>{tr('Enter code instead')}</Button.Text>
+                    </Button>
+                </YStack>
             </YStack>
         );
     }

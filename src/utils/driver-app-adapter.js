@@ -200,8 +200,15 @@ export default class DriverAppAdapter extends BrowserAdapter {
             case 'capture-signature':
                 return this.send('POST', `orders/${id}/proofs/signature${subject}`, { signature: data?.signature, remarks: data?.remarks }, options);
 
-            case 'capture-qr':
-                return this.send('POST', `orders/${id}/proofs/qr${subject}`, { code: data?.code }, options);
+            case 'capture-qr': {
+                const body = { code: data?.code };
+                if (data?.manual) {
+                    // typed by hand: the server requires a photo of the label/goods and marks the proof
+                    body.manual = true;
+                    body.photo = data.photo;
+                }
+                return this.send('POST', `orders/${id}/proofs/qr${subject}`, body, options);
+            }
 
             case 'capture-photo':
                 // /driver/v1 takes photos as data URLs (JSON); the upstream screen sends multipart
