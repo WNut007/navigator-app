@@ -2,7 +2,9 @@
     "common": {
         "fleetbase": "ShipCode",
         "navigator": "ShipCode Driver",
+        "storefront": "Storefront",
         "apiKey": "API Key",
+        "serverAddress": "Server address",
         "cancel": "Cancel",
         "new": "New",
         "create": "Create",
@@ -71,7 +73,8 @@
     "SetupWarningScreen": {
         "configurationMissing": "Configurations Missing!",
         "unconfiguredApp": "Looks like you haven't properly configured your app.",
-        "envMissing": "is missing from environment!"
+        "envMissing": "is missing from environment!",
+        "openInstanceLink": "Open the setup link from your company to connect this app."
     },
     "DriverReportScreen": {},
     "LocationPermissionScreen": {

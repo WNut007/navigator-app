@@ -2,7 +2,9 @@
     "common": {
         "fleetbase": "ShipCode",
         "navigator": "ShipCode Driver",
+        "storefront": "Storefront",
         "apiKey": "API Key",
+        "serverAddress": "ที่อยู่เซิร์ฟเวอร์",
         "cancel": "ยกเลิก",
         "new": "ใหม่",
         "create": "สร้าง",
@@ -71,7 +73,8 @@
     "SetupWarningScreen": {
         "configurationMissing": "ยังตั้งค่าไม่ครบ!",
         "unconfiguredApp": "แอปยังไม่ได้ตั้งค่าให้ถูกต้อง",
-        "envMissing": "ยังไม่ได้ตั้งค่า"
+        "envMissing": "ยังไม่ได้ตั้งค่า",
+        "openInstanceLink": "เปิดลิงก์ตั้งค่าที่ได้รับจากบริษัทเพื่อเชื่อมต่อแอปนี้"
     },
     "DriverReportScreen": {},
     "LocationPermissionScreen": {
