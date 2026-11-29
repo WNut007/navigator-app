@@ -1,7 +1,7 @@
 {
     "common": {
-        "fleetbase": "ShipCode",
-        "navigator": "ShipCode Driver",
+        "fleetbase": "Ship Code",
+        "navigator": "Ship Code Driver",
         "storefront": "Storefront",
         "apiKey": "API Key",
         "serverAddress": "Server address",
@@ -79,7 +79,7 @@
     "DriverReportScreen": {},
     "LocationPermissionScreen": {
         "enableLocationServices": "Location Data Disclosure",
-        "enableLocationPrompt": "Fleetbase Navigator collects precise location data to enable real-time driver tracking and order progress updates for your organization’s dispatchers and operations team, even when the app is closed or not in use. Location is collected while you are online and is sent securely to Fleetbase.",
+        "enableLocationPrompt": "Ship Code Driver collects precise location data to enable real-time driver tracking and order progress updates for your organization’s dispatchers and operations team, even when the app is closed or not in use. Location is collected while you are online and is sent securely to Fleetbase.",
         "shareAndContinue": "Allow location and continue",
         "privacyPolicy": "Privacy Policy",
         "permissionNeededTitle": "Location Permission Needed",

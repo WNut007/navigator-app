@@ -24,6 +24,7 @@ import { format } from "../utils/dates";
 import { PortalHost } from '@gorhom/portal';
 import { useIsNotAuthenticated, useIsAuthenticated } from '../contexts/AuthContext';
 import { useTempStore } from '../contexts/TempStoreContext';
+import { useLanguage } from '../contexts/LanguageContext';
 import DriverDashboardScreen from '../screens/DriverDashboardScreen';
 import DriverOrderManagementScreen from '../screens/DriverOrderManagementScreen';
 import OrderScreen from '../screens/OrderScreen';
@@ -497,6 +498,7 @@ const DriverNavigator = createBottomTabNavigator({
     screenOptions: ({ route, navigation }) => {
         const theme = useTheme();
         const { isDarkMode } = useAppTheme();
+        const { t } = useLanguage();
         const focusedColor = theme.primary.val;
         const blurredColor = theme.tabIconBlur.val;
 
@@ -507,7 +509,7 @@ const DriverNavigator = createBottomTabNavigator({
                     <XStack alignItems='center'>
                         <Image source={require('../../assets/navigator-icon-transparent.png')} style={{ width: 18, height: 18, marginRight: 5 }} />
                         <Text color='$textPrimary' fontSize={20} fontWeight='bold'>
-                            Navigator
+                            {t('common.navigator')}
                         </Text>
                     </XStack>
                     <Text color='$textSecondary' fontSize={8} ml={25}>

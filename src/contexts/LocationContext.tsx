@@ -168,12 +168,18 @@ export const LocationProvider = ({ children }) => {
         BackgroundGeolocation.ready(
             {
                 backgroundPermissionRationale: {
-                    title: tr('Allow ShipCode Driver to use your location all the time'),
+                    title: tr('Allow Ship Code Driver to use your location all the time'),
                     message: tr(
-                        'ShipCode Driver records your precise location while you are online so the dispatch team can see the vehicle live and update customers on their orders, also when the app is in the background or the screen is off. Location is sent securely to the company server.'
+                        'Ship Code Driver records your precise location while you are online so the dispatch team can see the vehicle live and update customers on their orders, also when the app is in the background or the screen is off. Location is sent securely to the company server.'
                     ),
                     positiveAction: tr('Allow'),
                     negativeAction: tr('Deny'),
+                },
+                // ShipCode: the persistent tracking notification uses the white S (a full-colour launcher icon is
+                // drawn as a white square in the status bar); accent = Driver orange. Title defaults to app_name.
+                notification: {
+                    smallIcon: 'drawable/ic_notification',
+                    color: '#F26B1D',
                 },
                 desiredAccuracy: BackgroundGeolocation.DESIRED_ACCURACY_HIGH,
                 distanceFilter: 10,

@@ -114,7 +114,10 @@ android {
             appLinkScheme: project.env.get("APP_LINK_PREFIX") ?: "flbnavigator"
         ]
         resValue "string", "build_config_package", "io.fleetbase.navigator"
-        resValue "string", "app_name", project.env.get("APP_NAME") ?: "ShipCode Driver"
+        resValue "string", "app_name", project.env.get("APP_NAME") ?: "Ship Code Driver"
+        // Home-screen label: short brand so the launcher does not truncate it. Settings, app info and
+        // permission dialogs use the application label (app_name).
+        resValue "string", "launcher_name", project.env.get("LAUNCHER_NAME") ?: "Ship Code"
         resValue "string", "TRANSISTORSOFT_LICENSE_KEY_ANDROID", project.env.get("TRANSISTORSOFT_LICENSE_KEY_ANDROID") ?: project.env.get("TRANSISTORSOFT_LICENSE_KEY") ?: ""
     }
     signingConfigs {

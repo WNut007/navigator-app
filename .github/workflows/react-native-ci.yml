@@ -63,7 +63,7 @@ jobs:
 
             - name: Create .env file
               run: |
-                  echo "APP_NAME=ShipCode Driver" > .env
+                  echo "APP_NAME=Ship Code Driver" > .env
                   echo "APP_IDENTIFIER=com.shipcode.tms.driver" >> .env
                   echo "APP_LINK_PREFIX=flbnavigator" >> .env
                   echo "DEFAULT_COORDINATES=13.7563,100.5018" >> .env
@@ -118,7 +118,7 @@ jobs:
 
             - name: Create .env file
               run: |
-                  echo "APP_NAME=ShipCode Driver" > .env
+                  echo "APP_NAME=Ship Code Driver" > .env
                   echo "APP_IDENTIFIER=com.shipcode.tms.driver" >> .env
                   echo "APP_LINK_PREFIX=flbnavigator" >> .env
                   echo "DEFAULT_COORDINATES=13.7563,100.5018" >> .env
@@ -261,7 +261,7 @@ jobs:
 
             - name: Create .env file
               run: |
-                  echo "APP_NAME=ShipCode Driver" > .env
+                  echo "APP_NAME=Ship Code Driver" > .env
                   echo "APP_IDENTIFIER=com.shipcode.tms.driver" >> .env
                   echo "APP_LINK_PREFIX=flbnavigator" >> .env
                   echo "DEFAULT_COORDINATES=13.7563,100.5018" >> .env
