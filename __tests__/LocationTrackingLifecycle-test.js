@@ -10,6 +10,8 @@ let mockAuthState;
 const mockSetLocation = jest.fn();
 const mockAdapter = { host: 'https://api.fleetbase.io', namespace: 'fleet-ops/v1' };
 
+jest.mock('../src/utils/tr', () => ({ tr: (s) => s, isThai: () => false }));
+
 jest.mock('react-native-permissions', () => ({
     check: jest.fn(),
     PERMISSIONS: {
