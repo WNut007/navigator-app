@@ -1,7 +1,7 @@
 {
     "common": {
-        "fleetbase": "Fleetbase",
-        "navigator": "Navigator",
+        "fleetbase": "ShipCode",
+        "navigator": "ShipCode Driver",
         "apiKey": "API Key",
         "cancel": "Cancel",
         "new": "New",

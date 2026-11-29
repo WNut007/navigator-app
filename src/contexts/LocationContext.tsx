@@ -8,6 +8,7 @@ import { isEmpty } from '../utils';
 import { useAuth } from './AuthContext';
 import useStorage from '../hooks/use-storage';
 import useFleetbase from '../hooks/use-fleetbase';
+import { tr } from '../utils/tr';
 
 const LocationContext = createContext({
     location: null,
@@ -167,11 +168,12 @@ export const LocationProvider = ({ children }) => {
         BackgroundGeolocation.ready(
             {
                 backgroundPermissionRationale: {
-                    title: 'Allow Fleetbase Navigator to access your location',
-                    message:
-                        'Fleetbase Navigator collects precise location data to enable real-time driver tracking and order progress updates for your organization’s dispatchers and operations team, even when the app is closed or not in use. Location is collected while you are online and is sent securely to Fleetbase.',
-                    positiveAction: 'Allow',
-                    negativeAction: 'Deny',
+                    title: tr('Allow ShipCode Driver to use your location all the time'),
+                    message: tr(
+                        'ShipCode Driver records your precise location while you are online so the dispatch team can see the vehicle live and update customers on their orders, also when the app is in the background or the screen is off. Location is sent securely to the company server.'
+                    ),
+                    positiveAction: tr('Allow'),
+                    negativeAction: tr('Deny'),
                 },
                 desiredAccuracy: BackgroundGeolocation.DESIRED_ACCURACY_HIGH,
                 distanceFilter: 10,

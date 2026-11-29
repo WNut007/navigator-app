@@ -63,8 +63,8 @@ jobs:
 
             - name: Create .env file
               run: |
-                  echo "APP_NAME=Navigator" > .env
-                  echo "APP_IDENTIFIER=io.fleetbase.navigator" >> .env
+                  echo "APP_NAME=ShipCode Driver" > .env
+                  echo "APP_IDENTIFIER=com.shipcode.tms.driver" >> .env
                   echo "APP_LINK_PREFIX=flbnavigator" >> .env
                   echo "DEFAULT_COORDINATES=13.7563,100.5018" >> .env
                   echo "FLEETBASE_KEY=${{ secrets.FLEETBASE_KEY || 'flb_unset_use_instance_link' }}" >> .env
@@ -118,8 +118,8 @@ jobs:
 
             - name: Create .env file
               run: |
-                  echo "APP_NAME=Navigator" > .env
-                  echo "APP_IDENTIFIER=io.fleetbase.navigator" >> .env
+                  echo "APP_NAME=ShipCode Driver" > .env
+                  echo "APP_IDENTIFIER=com.shipcode.tms.driver" >> .env
                   echo "APP_LINK_PREFIX=flbnavigator" >> .env
                   echo "DEFAULT_COORDINATES=13.7563,100.5018" >> .env
                   echo "FLEETBASE_KEY=${{ secrets.FLEETBASE_KEY || 'flb_unset_use_instance_link' }}" >> .env
@@ -148,7 +148,7 @@ jobs:
                               client_info: {
                                   mobilesdk_app_id: "1:123456789012:android:0123456789abcdef",
                                   android_client_info: {
-                                      package_name: "io.fleetbase.navigator"
+                                      package_name: "com.shipcode.tms.driver"
                                   }
                               },
                               oauth_client: [],
@@ -261,8 +261,8 @@ jobs:
 
             - name: Create .env file
               run: |
-                  echo "APP_NAME=Navigator" > .env
-                  echo "APP_IDENTIFIER=io.fleetbase.navigator" >> .env
+                  echo "APP_NAME=ShipCode Driver" > .env
+                  echo "APP_IDENTIFIER=com.shipcode.tms.driver" >> .env
                   echo "APP_LINK_PREFIX=flbnavigator" >> .env
                   echo "DEFAULT_COORDINATES=13.7563,100.5018" >> .env
                   echo "FLEETBASE_KEY=${{ secrets.FLEETBASE_KEY || 'flb_unset_use_instance_link' }}" >> .env
