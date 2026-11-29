@@ -176,8 +176,11 @@ export const LocationProvider = ({ children }) => {
                     negativeAction: tr('Deny'),
                 },
                 // ShipCode: the persistent tracking notification uses the white S (a full-colour launcher icon is
-                // drawn as a white square in the status bar); accent = Driver orange. Title defaults to app_name.
+                // drawn as a white square in the status bar); accent = Driver orange. Title and text are the
+                // plugin's defaults (app name, "Location Service activated"), set explicitly so they are translated.
                 notification: {
+                    title: tr('Ship Code Driver'),
+                    text: tr('Location Service activated'),
                     smallIcon: 'drawable/ic_notification',
                     color: '#F26B1D',
                 },
