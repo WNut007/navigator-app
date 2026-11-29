@@ -36,6 +36,9 @@ const BootScreen = () => {
 
             const initializeNavigator = async () => {
                 if (!hasFleetbaseConfig()) {
+                    // ShipCode: hide the splash here too, otherwise the setup warning stays hidden behind it
+                    // when location is already granted (the permission screen is what normally hides it)
+                    later(() => BootSplash.hide(), 300);
                     return setError(new Error(t('BootScreen.missingRequiredConfigurationKeys')));
                 }
 
