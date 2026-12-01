@@ -289,10 +289,15 @@ export const APP_FONT_FAMILY = 'Anuphan';
 function anuphanFont(base: typeof baseConfig.fonts.body) {
     const lineHeight = Object.fromEntries(Object.entries(base.size).map(([key, size]) => [key, Math.round(Number(size) * 1.5)]));
 
+    // The base (Inter) font maps weights to Inter face names; on native Tamagui uses those names as the font
+    // family, so every weight must name Anuphan (Android then picks the file by weight via res/font/anuphan.xml).
+    const face = Object.fromEntries([100, 200, 300, 400, 500, 600, 700, 800, 900].map((weight) => [weight, { normal: APP_FONT_FAMILY }]));
+
     return createFont({
         ...base,
         family: APP_FONT_FAMILY,
         lineHeight,
+        face,
     });
 }
 
