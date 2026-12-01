@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text } from 'react-native';
+import { APP_FONT_FAMILY } from '../../tamagui.config';
 import { Camera, useCameraDevice, useCodeScanner, useCameraPermission } from 'react-native-vision-camera';
 import { tr } from '../utils/tr';
 
@@ -54,8 +55,8 @@ export const QrCodeScanner: React.FC<QrCodeScannerProps> = ({ onScan, width = '1
     if (!hasPermission) {
         return (
             <View style={[styles.noCamera, { width, height }]}>
-                <Text style={{ color: '#fff', textAlign: 'center', paddingHorizontal: 24 }}>{tr('Allow camera access to scan the QR code')}</Text>
-                <Text style={{ color: '#60a5fa', marginTop: 16 }} onPress={() => requestPermission()}>
+                <Text style={{ fontFamily: APP_FONT_FAMILY, color: '#fff', textAlign: 'center', paddingHorizontal: 24 }}>{tr('Allow camera access to scan the QR code')}</Text>
+                <Text style={{ fontFamily: APP_FONT_FAMILY, color: '#60a5fa', marginTop: 16 }} onPress={() => requestPermission()}>
                     {tr('Allow camera')}
                 </Text>
             </View>
@@ -65,7 +66,7 @@ export const QrCodeScanner: React.FC<QrCodeScannerProps> = ({ onScan, width = '1
     if (!device) {
         return (
             <View style={[styles.noCamera, { width, height }]}>
-                <Text style={{ color: '#fff' }}>{tr("No camera available")}</Text>
+                <Text style={{ fontFamily: APP_FONT_FAMILY, color: '#fff' }}>{tr("No camera available")}</Text>
             </View>
         );
     }

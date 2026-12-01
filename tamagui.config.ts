@@ -1,5 +1,5 @@
 import { config as baseConfig } from '@tamagui/config/v3';
-import { createTamagui, createTheme, createTokens } from 'tamagui';
+import { createFont, createTamagui, createTheme, createTokens } from 'tamagui';
 import { config, parseConfigObjectString, flattenTailwindCssColorsObject } from './src/utils/tamagui';
 
 const customColors = parseConfigObjectString(config('CUSTOM_COLORS', ''));
@@ -278,8 +278,33 @@ const tokens = createTokens({
     },
 });
 
+/**
+ * App font: Anuphan (assets/fonts, SIL OFL 1.1). Android registers the family "Anuphan" in MainApplication and
+ * picks the file for fontWeight 400 / 500 / 600 / 700 through res/font/anuphan.xml. Sizes, weights and letter
+ * spacing stay those of the base config; line heights are 1.5x the size so Thai upper vowels and tone marks
+ * (ปู่, ญี่, ที่) are not clipped.
+ */
+export const APP_FONT_FAMILY = 'Anuphan';
+
+function anuphanFont(base: typeof baseConfig.fonts.body) {
+    const lineHeight = Object.fromEntries(Object.entries(base.size).map(([key, size]) => [key, Math.round(Number(size) * 1.5)]));
+
+    return createFont({
+        ...base,
+        family: APP_FONT_FAMILY,
+        lineHeight,
+    });
+}
+
+const fonts = {
+    ...baseConfig.fonts,
+    body: anuphanFont(baseConfig.fonts.body),
+    heading: anuphanFont(baseConfig.fonts.heading),
+};
+
 const appConfig = createTamagui({
     ...baseConfig,
+    fonts,
     themes,
     tokens,
 });

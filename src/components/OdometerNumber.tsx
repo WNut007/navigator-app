@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Animated } from 'react-native';
+import { APP_FONT_FAMILY } from '../../tamagui.config';
 
 /**
  * A single digit wheel that smoothly animates between digits (0–9).
@@ -92,6 +93,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     digitText: {
+        fontFamily: APP_FONT_FAMILY,
         fontWeight: 'bold',
+        fontVariant: ['tabular-nums'],
     },
 });
