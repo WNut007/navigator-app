@@ -1,5 +1,6 @@
 import { BrowserAdapter } from '@fleetbase/sdk';
 import { storage } from '../hooks/use-storage';
+import { orderLocalDay } from './dates';
 
 /**
  * ShipCode: talks to the driver-scoped API (`/driver/v1`) instead of the public `/v1` API.
@@ -269,7 +270,7 @@ export default class DriverAppAdapter extends BrowserAdapter {
         if (query.on) {
             // Orders scheduled (or created) on that day, compared on the local calendar date
             const day = String(query.on).slice(0, 10);
-            return orders.filter((order) => String(order.scheduled_at ?? order.created_at ?? '').slice(0, 10) === day);
+            return orders.filter((order) => orderLocalDay(order) === day);
         }
 
         return orders;

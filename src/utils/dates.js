@@ -23,3 +23,16 @@ export function formatDistanceToNow(date, options = {}) {
 export function formatRelative(date, baseDate, options = {}) {
     return dateFns.formatRelative(date, baseDate, { locale: currentLocale(), ...options });
 }
+
+/**
+ * ShipCode: the local calendar day ("yyyy-MM-dd") an order belongs to: its scheduled time, else its
+ * creation time. Compared on the phone's local date, so a job at 06:00 Bangkok time (23:00 UTC the
+ * day before) lands on the right day. Null when the order has no usable date.
+ */
+export function orderLocalDay(order) {
+    const raw = order?.scheduled_at ?? order?.created_at;
+    if (!raw) return null;
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) return null;
+    return dateFns.format(date, 'yyyy-MM-dd');
+}

@@ -60,6 +60,12 @@ const getOrderDestination = (order, adapter) => {
 };
 
 const isOldAndroid = Platform.OS === 'android' && Platform.Version <= 31;
+
+// The driver API answers errors in the driver's language ({"errors": ["…"]}); fall back to a generic message
+export const errorMessage = (err, fallback) => {
+    const message = typeof err?.message === 'string' ? err.message.trim() : '';
+    return message.length ? message : fallback;
+};
 const OrderScreen = ({ route }) => {
     const params = route.params || {};
     const theme = useTheme();
@@ -86,6 +92,9 @@ const OrderScreen = ({ route }) => {
     const { trackerData } = useOrderResource(memoizedOrder, { loadEta: false });
     const distanceLoadedRef = useRef(false);
     const isUpdatingActivity = useRef(false);
+    // ShipCode: a proof that was uploaded but whose status update failed; reused when the driver retries
+    // the same step, so they don't have to sign/scan/photograph again
+    const pendingProofRef = useRef<{ code: string; proof: any } | null>(null);
     const listenerRef = useRef();
     const activitySheetRef = useRef();
     const isAdhoc = order.getAttribute('adhoc') === true;
@@ -230,6 +239,7 @@ const OrderScreen = ({ route }) => {
             distanceLoadedRef.current = false;
         } catch (err) {
             console.warn('Error reloading order:', err);
+            toast.error(errorMessage(err, tr('Unable to load the order. Pull down to try again.')));
         }
     }, [order]);
 
@@ -244,6 +254,7 @@ const OrderScreen = ({ route }) => {
                 updateOrder(updatedOrder);
             } catch (err) {
                 console.warn('Error changing order destination:', err);
+                toast.error(errorMessage(err, tr('Unable to change the destination. Please try again.')));
             }
         },
         [order]
@@ -268,13 +279,14 @@ const OrderScreen = ({ route }) => {
                             },
                         },
                         {
-                            text: 'Cancel',
+                            text: tr('Cancel'),
                             onPress: () => {
                                 return reloadOrder();
                             },
                         },
                     ]);
                 }
+                toast.error(errorMessage(err, tr('Unable to start the order. Please try again.')));
             } finally {
                 isUpdatingActivity.current = false;
             }
@@ -297,6 +309,7 @@ const OrderScreen = ({ route }) => {
                                 updateOrder(updatedOrder);
                             } catch (err) {
                                 console.warn('Error updating order activity:', err);
+                                toast.error(errorMessage(err, tr('Unable to update the order status. Please try again.')));
                             }
                         },
                     },
@@ -312,30 +325,41 @@ const OrderScreen = ({ route }) => {
             setNextActivity(activity);
         } catch (err) {
             console.warn('Error fetching next activity for order:', err);
+            activitySheetRef.current?.closeBottomSheet();
+            toast.error(errorMessage(err, tr('Unable to load the next steps. Please try again.')));
         }
     }, [order]);
 
     const sendOrderActivityUpdate = useCallback(
         async (activity, proof) => {
-            setActivityLoading(activity.code);
+            // Retrying a step whose proof was already uploaded: reuse that proof
+            if (!proof && pendingProofRef.current?.code === activity.code) {
+                proof = pendingProofRef.current.proof;
+            }
 
             if (activity.require_pod && !proof) {
+                // ShipCode: don't mark the step as loading before leaving for the POD screen. It was only
+                // cleared on the non-POD path, so backing out of the scanner left the step spinning.
+                setActivityLoading(null);
                 activitySheetRef.current?.closeBottomSheet();
                 return navigation.navigate('ProofOfDelivery', { activity, order: order.serialize(), waypoint: destination.serialize() });
             }
+
+            setActivityLoading(activity.code);
 
             // Track current destination
             const previousDestination = getOrderDestination(order, adapter);
 
             isUpdatingActivity.current = true;
-            setLoadingOverlayMessage(`Updating Activity: ${activity._resolved_status ?? activity.status}`);
+            setLoadingOverlayMessage(tr('Updating status: {status}', { status: tr(activity._resolved_status ?? activity.status) }));
 
             try {
                 const updatedOrder = await runWithLoading(order.updateActivity({ activity, proof: proof?.id }), 'activityUpdate');
+                pendingProofRef.current = null;
                 updateOrder(updatedOrder);
                 setNextActivity([]);
                 setLoadingOverlayMessage(null);
-                toast.success(`Order status updated to: ${activity._resolved_status ?? activity.status}`);
+                toast.success(tr('Status updated: {status}', { status: tr(activity._resolved_status ?? activity.status) }));
 
                 const currentDestination = getOrderDestination(updatedOrder, adapter);
                 const shouldNotifyUserDestinationChanged = activity.complete && updatedOrder.status !== 'completed' && previousDestination?.id !== currentDestination?.id;
@@ -346,6 +370,10 @@ const OrderScreen = ({ route }) => {
                 }
             } catch (err) {
                 console.warn('Error updating order activity:', err);
+                if (proof) {
+                    pendingProofRef.current = { code: activity.code, proof };
+                }
+                toast.error(errorMessage(err, tr('Unable to update the order status. Please try again.')));
             } finally {
                 isUpdatingActivity.current = false;
                 setActivityLoading(null);
@@ -353,7 +381,7 @@ const OrderScreen = ({ route }) => {
                 activitySheetRef.current?.closeBottomSheet();
             }
         },
-        [order]
+        [order, destination, adapter, navigation, runWithLoading]
     );
 
     const completeOrder = useCallback(
@@ -367,6 +395,7 @@ const OrderScreen = ({ route }) => {
                 setNextActivity([]);
             } catch (err) {
                 console.warn('Error updating order activity:', err);
+                toast.error(errorMessage(err, tr('Unable to complete the order. Please try again.')));
             } finally {
                 isUpdatingActivity.current = false;
                 setActivityLoading(null);
@@ -476,7 +505,6 @@ const OrderScreen = ({ route }) => {
 
         if (store.proof) {
             // Storage has new proof
-            console.log('Temp store is containing recent proof!', store.proof);
             const { activity, proof } = store.proof;
             updateActivityWithProof(activity, proof);
         }

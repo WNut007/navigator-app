@@ -129,17 +129,17 @@ const DriverOrderManagementScreen = () => {
         }, [])
     );
 
+    // ShipCode: one request when the tab gets focus (the day's orders are derived from the active orders,
+    // so changing the date needs no request), then a silent refresh every REFRESH_ORDERS_MS
+    const reloadActiveOrdersRef = useRef(reloadActiveOrders);
+    reloadActiveOrdersRef.current = reloadActiveOrders;
     useFocusEffect(
         useCallback(() => {
-            const handleReloadCurrentOrders = () => {
-                reloadCurrentOrders({}, { setLoadingFlag: false });
-            };
-            reloadActiveOrders();
-            handleReloadCurrentOrders();
+            reloadActiveOrdersRef.current();
 
-            const interval = setInterval(handleReloadCurrentOrders, REFRESH_ORDERS_MS);
+            const interval = setInterval(() => reloadActiveOrdersRef.current({}, { setLoadingFlag: false }), REFRESH_ORDERS_MS);
             return () => clearInterval(interval);
-        }, [currentDate])
+        }, [])
     );
 
     useFocusEffect(

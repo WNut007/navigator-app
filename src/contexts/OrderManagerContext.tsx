@@ -1,11 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from 'tamagui';
-import { format } from "../utils/dates";
+import { format, orderLocalDay } from "../utils/dates";
 import { Order } from '@fleetbase/sdk';
 import { useAuth } from './AuthContext';
 import useFleetbase from '../hooks/use-fleetbase';
 import useStorage from '../hooks/use-storage';
 import { isArray } from '../utils';
+import { toast } from '../utils/toast';
+import { tr } from '../utils/tr';
 
 function serializeCollection(collection) {
     return collection.map((resource) => resource.serialize());
@@ -31,16 +33,18 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
     const [allActiveOrders, setAllActiveOrders] = useStorage(`${driver?.id}_all_active_orders`, []);
     // These are adhoc orders available
     const [nearbyOrders, setNearbyOrders] = useStorage(`${driver?.id}_nearby_orders`, []);
-    // Use currentDate state to build the storage key for current orders.
-    const [currentOrders, setCurrentOrders] = useStorage(`${driver?.id}_${currentDate.replaceAll('-', '')}_orders`, []);
-    const [ordersToday, setOrdersToday] = useStorage(`${driver?.id}_${today.replaceAll('-', '')}_orders`, []);
+    // ShipCode: the orders of a day are derived from the active orders. /driver/v1 has no per-day query
+    // (the adapter fetched scope=active and filtered it anyway), so a second request returned the same list.
+    const currentDay = currentDate.slice(0, 10);
+    const todayDay = today.slice(0, 10);
+    const currentOrders = useMemo(() => allActiveOrders.filter((order) => orderLocalDay(order) === currentDay), [allActiveOrders, currentDay]);
+    const ordersToday = useMemo(() => allActiveOrders.filter((order) => orderLocalDay(order) === todayDay), [allActiveOrders, todayDay]);
     // Dismissed adhoc orders
     const [dismissedOrders, setDimissedOrders] = useState([]);
 
     const [isFetchingActiveOrders, setIsFetchingActiveOrders] = useState(false);
     const [isFetchingRecentOrders, setIsFetchingRecentOrders] = useState(false);
     const [isFetchingNearbyOrders, setIsFetchingNearbyOrders] = useState(false);
-    const [isFetchingCurrentOrders, setIsFetchingCurrentOrders] = useState(false);
 
     // Define statuses to exclude from active orders
     const nonActiveOrderStatuses = useMemo(() => new Set(['completed', 'created', 'canceled', 'order_canceled']), []);
@@ -54,7 +58,11 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
     const activeOrderMarkedDates = useMemo(() => {
         // Group orders by formatted date string (e.g., "2025-03-06")
         const ordersGroupedByDate = allActiveOrders.reduce((acc, order) => {
-            const dateKey = format(new Date(order.created_at), 'yyyy-MM-dd');
+            // ShipCode: mark the same day the order is listed under (scheduled, else created)
+            const dateKey = orderLocalDay(order);
+            if (!dateKey) {
+                return acc;
+            }
             if (!acc[dateKey]) {
                 acc[dateKey] = [];
             }
@@ -96,30 +104,38 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
     const hasLoadedActiveRef = useRef(false);
     const hasLoadedRecentRef = useRef(false);
     const hasLoadedNearbyRef = useRef(false);
-    const hasLoadedCurrentRef = useRef(false);
 
     // Refs to hold in-flight promises to guard against duplicate requests
     const activeOrdersPromiseRef = useRef<Promise<any> | null>(null);
     const recentOrdersPromiseRef = useRef<Promise<any> | null>(null);
     const nearbyOrdersPromiseRef = useRef<Promise<any> | null>(null);
-    const currentOrdersPromiseRef = useRef<Promise<any> | null>(null);
 
-    // Fetch active orders
+    // Fetch active orders. One request at a time: a caller that arrives while a fetch is running shares
+    // it (on open, the provider and the Orders screen both ask: that used to be 4 identical requests).
+    // options.force refetches even when already loaded; options.setLoadingFlag=false is a background poll.
     const fetchActiveOrders = useCallback(
-        async (params = {}, options = {}) => {
-            if (!driver || !fleetbase || hasLoadedActiveRef.current || activeOrdersPromiseRef.current) return;
+        async (params: Record<string, any> = {}, options: { force?: boolean; setLoadingFlag?: boolean } = {}) => {
+            if (!driver || !fleetbase) return;
+            if (activeOrdersPromiseRef.current) return activeOrdersPromiseRef.current;
+            if (hasLoadedActiveRef.current && !options.force) return;
             const setLoadingFlag = options.setLoadingFlag ?? true;
-            try {
-                activeOrdersPromiseRef.current = queryOrders({ driver_assigned: driver.id, active: true, limit: -1, ...params }, setLoadingFlag ? setIsFetchingActiveOrders : null);
-                const fetchedOrders = await activeOrdersPromiseRef.current;
-                setAllActiveOrders(serializeCollection(fetchedOrders));
-                hasLoadedActiveRef.current = true;
-            } catch (error) {
-                console.warn('Unable to load active orders for driver:', error);
-                setAllActiveOrders([]);
-            } finally {
-                activeOrdersPromiseRef.current = null;
-            }
+            const run = (async () => {
+                try {
+                    const fetchedOrders = await queryOrders({ driver_assigned: driver.id, active: true, limit: -1, ...params }, setLoadingFlag ? setIsFetchingActiveOrders : null);
+                    setAllActiveOrders(serializeCollection(fetchedOrders));
+                    hasLoadedActiveRef.current = true;
+                } catch (error) {
+                    console.warn('Unable to load active orders for driver:', error);
+                    // Keep the cached list (e.g. no signal): the driver still sees their jobs
+                    if (setLoadingFlag) {
+                        toast.error(error?.message ? String(error.message) : tr('Unable to load orders. Pull down to try again.'));
+                    }
+                } finally {
+                    activeOrdersPromiseRef.current = null;
+                }
+            })();
+            activeOrdersPromiseRef.current = run;
+            return run;
         },
         [fleetbase, driver, queryOrders, setAllActiveOrders]
     );
@@ -167,37 +183,19 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
         [fleetbase, driver, queryOrders, setNearbyOrders]
     );
 
-    // Fetch current orders for the currentDate.
-    const fetchCurrentOrders = useCallback(
-        async (params = {}, options = {}) => {
-            if (!driver || !fleetbase || !currentDate || hasLoadedCurrentRef.current || currentOrdersPromiseRef.current) return;
-            const setLoadingFlag = options.setLoadingFlag ?? true;
-            try {
-                // We assume the API accepts a `date` parameter.
-                currentOrdersPromiseRef.current = queryOrders({ driver_assigned: driver.id, on: currentDate, limit: -1, ...params }, setLoadingFlag ? setIsFetchingCurrentOrders : null);
-                const fetchedOrders = await currentOrdersPromiseRef.current;
-                setCurrentOrders(serializeCollection(fetchedOrders));
-                hasLoadedCurrentRef.current = true;
-            } catch (error) {
-                console.warn('Unable to load current orders for driver:', error);
-                setCurrentOrders([]);
-            } finally {
-                currentOrdersPromiseRef.current = null;
-            }
-        },
-        [fleetbase, driver, currentDate, queryOrders, setCurrentOrders]
-    );
-
     // Allows an update of a sigle order in the storage
     const updateStorageOrder = (order, storageKey = 'current') => {
         const storageMap = {
-            current: { storage: currentOrders, update: setCurrentOrders },
+            // the day's orders are derived from the active orders
+            current: { storage: allActiveOrders, update: setAllActiveOrders },
             recent: { storage: allRecentOrders, update: setAllRecentOrders },
             active: { storage: allActiveOrders, update: setAllActiveOrders },
         };
 
         if (isArray(storageKey)) {
-            storageKey.forEach((key) => updateStorageOrder(order, key));
+            // 'current' and 'active' are the same list now: update it once
+            const keys = storageKey.map((key) => (key === 'current' ? 'active' : key)).filter((key, index, all) => all.indexOf(key) === index);
+            keys.forEach((key) => updateStorageOrder(order, key));
             return;
         }
 
@@ -221,23 +219,21 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
         }
     }, [driver, fleetbase, fetchNearbyOrders]);
 
-    // Whenever the currentDate state changes, reset and fetch current orders.
+    // A different driver signed in on this phone: load their orders, not "already loaded"
     useEffect(() => {
-        if (driver && fleetbase && currentDate) {
-            fetchCurrentOrders();
-        }
-    }, [driver, fleetbase, currentDate, fetchCurrentOrders]);
+        hasLoadedActiveRef.current = false;
+        hasLoadedRecentRef.current = false;
+        hasLoadedNearbyRef.current = false;
+    }, [driver?.id]);
 
     // Manual reload functions.
     const reloadOrders = useCallback(
         (params = {}, options = {}) => {
-            hasLoadedActiveRef.current = false;
             hasLoadedRecentRef.current = false;
             hasLoadedNearbyRef.current = false;
-            activeOrdersPromiseRef.current = null;
             recentOrdersPromiseRef.current = null;
             nearbyOrdersPromiseRef.current = null;
-            fetchActiveOrders(params, options);
+            fetchActiveOrders(params, { ...options, force: true });
             fetchRecentOrders(params, options);
             fetchNearbyOrders(params, options);
         },
@@ -253,23 +249,11 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
         [fetchRecentOrders]
     );
 
-    const reloadActiveOrders = useCallback(
-        (params = {}, options = {}) => {
-            hasLoadedActiveRef.current = false;
-            activeOrdersPromiseRef.current = null;
-            fetchActiveOrders(params, options);
-        },
-        [fetchActiveOrders]
-    );
+    // Joins a fetch that is already running instead of starting a second one
+    const reloadActiveOrders = useCallback((params: Record<string, any> = {}, options: { setLoadingFlag?: boolean } = {}) => fetchActiveOrders(params, { ...options, force: true }), [fetchActiveOrders]);
 
-    const reloadCurrentOrders = useCallback(
-        (params = {}, options = {}) => {
-            hasLoadedCurrentRef.current = false;
-            currentOrdersPromiseRef.current = null;
-            fetchCurrentOrders(params, options);
-        },
-        [fetchCurrentOrders]
-    );
+    // The day's orders come from the active orders
+    const reloadCurrentOrders = reloadActiveOrders;
 
     const reloadNearbyOrders = useCallback(
         (params = {}, options = {}) => {
@@ -297,7 +281,7 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
             reloadCurrentOrders,
             isFetchingActiveOrders,
             isFetchingRecentOrders,
-            isFetchingCurrentOrders,
+            isFetchingCurrentOrders: isFetchingActiveOrders,
             activeOrderMarkedDates,
             updateStorageOrder,
             fetchNearbyOrders,
@@ -318,8 +302,9 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
             reloadOrders,
             isFetchingActiveOrders,
             isFetchingRecentOrders,
-            isFetchingCurrentOrders,
             activeOrderMarkedDates,
+            reloadRecentOrders,
+            reloadActiveOrders,
             fetchNearbyOrders,
             reloadNearbyOrders,
             dismissedOrders,
