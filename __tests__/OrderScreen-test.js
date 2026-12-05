@@ -1,0 +1,182 @@
+import React from 'react';
+import ReactTestRenderer from 'react-test-renderer';
+
+jest.mock('react-native-i18n', () => ({ __esModule: true, default: { locale: 'en' } }));
+jest.mock('../src/utils/tr', () => ({ tr: (s, vars) => (vars ? Object.entries(vars).reduce((t, [k, v]) => t.split(`{${k}}`).join(String(v)), s) : s) }));
+
+const mockNav = { navigate: jest.fn(), goBack: jest.fn() };
+const mockNext = jest.fn();
+const mockUpdate = jest.fn();
+const mockStart = jest.fn();
+const mockToastError = jest.fn();
+
+const get = (obj, path, fallback) => {
+    const value = path.split('.').reduce((acc, key) => (acc == null ? undefined : acc[key]), obj);
+    return value === undefined ? fallback : value;
+};
+
+jest.mock('@fleetbase/sdk', () => {
+    class Order {
+        constructor(attributes) {
+            this.attributes = attributes ?? {};
+            this.id = this.attributes.id;
+            this.adapter = {};
+        }
+        setAdapter() {
+            return this;
+        }
+        getAttribute(path, fallback) {
+            return get(this.attributes, path, fallback);
+        }
+        isAttributeFilled(path) {
+            return Boolean(get(this.attributes, path));
+        }
+        serialize() {
+            return this.attributes;
+        }
+        get isNotStarted() {
+            return ['created', 'dispatched'].includes(this.attributes.status);
+        }
+        get isInProgress() {
+            return !['created', 'dispatched', 'completed', 'canceled'].includes(this.attributes.status);
+        }
+        get isCanceled() {
+            return this.attributes.status === 'canceled';
+        }
+        getNextActivity(...args) {
+            return mockNext(...args);
+        }
+        updateActivity(...args) {
+            return mockUpdate(...args);
+        }
+        start(...args) {
+            return mockStart(...args);
+        }
+    }
+    class Place {
+        constructor(attributes) {
+            this.attributes = attributes ?? {};
+            this.id = this.attributes.id;
+        }
+        getAttribute(path, fallback) {
+            return get(this.attributes, path, fallback);
+        }
+        serialize() {
+            return this.attributes;
+        }
+    }
+    return { Order, Place };
+});
+jest.mock('react-native-mmkv', () => ({ createMMKV: () => ({ getString: () => undefined, set: () => {}, remove: () => {}, getAllKeys: () => [], addOnValueChangedListener: () => ({ remove: () => {} }) }) }));
+jest.mock('react-native-config', () => ({ __esModule: true, default: {} }));
+jest.mock('@react-navigation/native', () => ({ useNavigation: () => mockNav }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+jest.mock('@gorhom/portal', () => ({ PortalHost: () => null }));
+jest.mock('phosphor-react-native', () => new Proxy({}, { get: () => () => null }));
+jest.mock('tamagui', () => {
+    const React = require('react');
+    const { Text } = require('react-native');
+    return { Text: ({ children }) => React.createElement(Text, null, children), Spinner: () => null };
+});
+jest.mock('../src/utils/toast', () => ({ toast: { error: (...a) => mockToastError(...a), success: jest.fn() } }));
+jest.mock('../src/utils/location', () => ({
+    getCoordinates: (place) => [place.getAttribute('location.coordinates.1'), place.getAttribute('location.coordinates.0')],
+    restoreFleetbasePlace: (data) => data,
+}));
+jest.mock('../src/contexts/AuthContext', () => ({ useAuth: () => ({ driver: { id: 'd' } }) }));
+jest.mock('../src/contexts/OrderManagerContext', () => ({ useOrderManager: () => ({ updateStorageOrder: jest.fn(), setDimissedOrders: jest.fn() }) }));
+jest.mock('../src/contexts/TempStoreContext', () => ({ useTempStore: () => ({ store: {}, removeValue: jest.fn() }) }));
+jest.mock('../src/hooks/use-socket-cluster-client', () => () => ({ listen: async () => null }));
+const mockAdapter = {};
+jest.mock('../src/hooks/use-fleetbase', () => () => ({ adapter: mockAdapter }));
+jest.mock('../src/hooks/use-promise-with-loading', () => () => ({ runWithLoading: (p) => p, isLoading: () => false }));
+for (const name of ['LiveOrderRoute', 'OrderPayloadEntities', 'OrderDocumentFiles', 'OrderProofOfDelivery', 'CurrentDestinationSelect', 'LoadingOverlay', 'DestinationChangedAlert']) {
+    jest.mock(`../src/components/${name}`, () => () => null);
+}
+jest.mock('../src/components/StatusTag', () => () => null);
+jest.mock('../src/components/OrderActivitySelect', () => {
+    const React = require('react');
+    return React.forwardRef(() => null);
+});
+
+const job = (extra = {}) => ({
+    id: 'order_1',
+    status: 'started',
+    tracking_number: { tracking_number: 'DSV8527678535TH' },
+    scheduled_at: '2026-12-07T06:00:00+07:00',
+    pod_required: true,
+    pod_method: 'signature',
+    customer: { name: 'คุณสมหญิง', phone: '+66812345678' },
+    payload: {
+        pickup: { id: 'p1', name: 'CHATUCHAK WEEKEND MARKET', street1: '587/10', phone: '021234567', location: { coordinates: [100.55, 13.8] } },
+        dropoff: { id: 'd1', name: 'CENTRAL LADPRAO', street1: '1693', location: { coordinates: [100.56, 13.81] } },
+        entities: [{ id: 'e1' }],
+        current_waypoint: 'p1',
+    },
+    ...extra,
+});
+
+const render = async (order) => {
+    const OrderScreen = require('../src/screens/OrderScreen').default;
+    let renderer;
+    await ReactTestRenderer.act(async () => {
+        renderer = ReactTestRenderer.create(<OrderScreen route={{ params: { order } }} />);
+    });
+    return renderer;
+};
+const texts = (renderer) =>
+    renderer.root
+        .findAll((node) => typeof node.props.children === 'string' || Array.isArray(node.props.children))
+        .map((node) => [].concat(node.props.children).filter((c) => typeof c === 'string').join(''))
+        .join('|');
+
+describe('OrderScreen', () => {
+    beforeEach(() => {
+        mockNext.mockReset();
+        mockUpdate.mockReset();
+        mockStart.mockReset();
+        mockToastError.mockReset();
+    });
+
+    it('shows a started job with the next step on the slide button', async () => {
+        mockNext.mockResolvedValue([{ code: 'driver_enroute', status: 'Driver Enroute' }]);
+        const renderer = await render(job());
+        const all = texts(renderer);
+        expect(all).toContain('DSV8527678535TH');
+        expect(all).toContain('Going to pick up at');
+        expect(all).toContain('CHATUCHAK WEEKEND MARKET');
+        expect(all).toContain('Proof: Signature');
+        expect(renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.accessibilityLabel).toBe('Heading to pickup');
+    });
+
+    it('sends the only next step when the driver slides', async () => {
+        const step = { code: 'driver_enroute', status: 'Driver Enroute' };
+        mockNext.mockResolvedValue([step]);
+        const { Order } = require('@fleetbase/sdk');
+        mockUpdate.mockResolvedValue(new Order(job({ status: 'driver_enroute' })));
+        const renderer = await render(job());
+        await ReactTestRenderer.act(async () => {
+            renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.onAccessibilityAction();
+        });
+        expect(mockUpdate).toHaveBeenCalledWith({ activity: step, proof: undefined });
+    });
+
+    it('offers to start a dispatched job', async () => {
+        mockStart.mockRejectedValue(new Error('server down'));
+        const renderer = await render(job({ status: 'dispatched' }));
+        const slide = renderer.root.findByProps({ testID: 'slide-to-confirm' });
+        expect(slide.props.accessibilityLabel).toBe('Slide to start the job');
+        await ReactTestRenderer.act(async () => {
+            slide.props.onAccessibilityAction();
+        });
+        expect(mockStart).toHaveBeenCalled();
+        expect(mockToastError).toHaveBeenCalledWith('server down');
+        expect(mockNext).not.toHaveBeenCalled();
+    });
+
+    it('shows the done banner for a completed job', async () => {
+        const renderer = await render(job({ status: 'completed' }));
+        expect(texts(renderer)).toContain('Job delivered');
+        expect(renderer.root.findAllByProps({ testID: 'slide-to-confirm' }).length).toBe(0);
+    });
+});

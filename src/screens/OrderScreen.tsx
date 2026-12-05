@@ -1,51 +1,33 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigation } from '@react-navigation/native';
-import { ScrollView, RefreshControl, SafeAreaView, StyleSheet, Alert, Platform } from 'react-native';
-import { Separator, Button, Image, Stack, Text, YStack, XStack, useTheme } from 'tamagui';
-import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
-import { faPaperPlane, faPenToSquare, faFlagCheckered, faCheck, faBan } from '@fortawesome/free-solid-svg-icons';
-import { BlurView } from '@react-native-community/blur';
+import { ScrollView, RefreshControl, StyleSheet, Alert, Platform, Pressable, View, Linking } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Text, Spinner } from 'tamagui';
+import { ArrowLeft, NavigationArrow, Phone, User, Signature, Camera, QrCode, Package, Check, X } from 'phosphor-react-native';
 import { PortalHost } from '@gorhom/portal';
-import LaunchNavigator from 'react-native-launch-navigator';
-import FastImage from 'react-native-fast-image';
 import { Order, Place } from '@fleetbase/sdk';
-import { format as formatDate, formatDistance, add } from "../utils/dates";
-import { titleize } from 'inflected';
-import { formatCurrency, formatMeters, formatDuration, smartHumanize } from '../utils/format';
-import { restoreFleetbasePlace, getCoordinates } from '../utils/location';
+import { format as formatDate } from '../utils/dates';
+import { getCoordinates } from '../utils/location';
 import { toast } from '../utils/toast';
-import { config, showActionSheet } from '../utils';
 import { useAuth } from '../contexts/AuthContext';
-import { useLocation } from '../contexts/LocationContext';
-import { useLanguage } from '../contexts/LanguageContext';
 import { useOrderManager } from '../contexts/OrderManagerContext';
 import { useTempStore } from '../contexts/TempStoreContext';
 import useSocketClusterClient from '../hooks/use-socket-cluster-client';
-import useStorage from '../hooks/use-storage';
-import useAppTheme from '../hooks/use-app-theme';
-import useOrderResource from '../hooks/use-order-resource';
 import usePromiseWithLoading from '../hooks/use-promise-with-loading';
 import useFleetbase from '../hooks/use-fleetbase';
 import LiveOrderRoute from '../components/LiveOrderRoute';
-import PlaceCard from '../components/PlaceCard';
-import OrderItems from '../components/OrderItems';
-import OrderTotal from '../components/OrderTotal';
-import OrderWaypointList from '../components/OrderWaypointList';
 import OrderPayloadEntities from '../components/OrderPayloadEntities';
 import OrderDocumentFiles from '../components/OrderDocumentFiles';
-import OrderCustomerCard from '../components/OrderCustomerCard';
-import OrderProgressBar from '../components/OrderProgressBar';
-import OrderCommentThread from '../components/OrderCommentThread';
 import OrderProofOfDelivery from '../components/OrderProofOfDelivery';
 import CurrentDestinationSelect from '../components/CurrentDestinationSelect';
 import OrderActivitySelect from '../components/OrderActivitySelect';
 import LoadingOverlay from '../components/LoadingOverlay';
 import DestinationChangedAlert from '../components/DestinationChangedAlert';
-import Badge from '../components/Badge';
-import Spacer from '../components/Spacer';
-import BackButton from '../components/BackButton';
-import SafeSpinner from '../components/SafeSpinner';
-import { SectionHeader, SectionInfoLine, ActionContainer } from '../components/Content';
+import StatusTag from '../components/StatusTag';
+import SlideToConfirm from '../components/SlideToConfirm';
+import { restoreFleetbasePlace } from '../utils/location';
+import { jobStops, jobStage, stepLabel, placeAddress, googleMapsLinks, phoneLink } from '../utils/order-steps';
+import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
 
 const getOrderDestination = (order, adapter) => {
@@ -68,48 +50,53 @@ export const errorMessage = (err, fallback) => {
 };
 const OrderScreen = ({ route }) => {
     const params = route.params || {};
-    const theme = useTheme();
     const navigation = useNavigation();
-    const { t } = useLanguage();
+    const insets = useSafeAreaInsets();
     const { adapter } = useFleetbase();
-    const { isDarkMode } = useAppTheme();
     const { driver } = useAuth();
-    const { location } = useLocation();
     const { listen } = useSocketClusterClient();
     const { runWithLoading, isLoading } = usePromiseWithLoading();
     const { updateStorageOrder, setDimissedOrders } = useOrderManager();
     const { store, removeValue } = useTempStore();
     const [order, setOrder] = useState(new Order(params.order, adapter));
-    // Height of the order header drawn over the top of the map (the map fits the trip below it)
-    const [mapHeaderHeight, setMapHeaderHeight] = useState(90);
     const [activityLoading, setActivityLoading] = useState();
-    const [distanceMatrix, setDistanceMatrix] = useState();
     const [nextActivity, setNextActivity] = useState([]);
+    // ShipCode: the next steps, loaded ahead so the slide button can name the step
+    const [upcomingSteps, setUpcomingSteps] = useState(null);
     const [loadingOverlayMessage, setLoadingOverlayMessage] = useState();
-    const [currentDestination, setCurrentDestination] = useState();
     const [isAccepting, setIsAccepting] = useState(false);
-    const memoizedOrder = useMemo(() => order, [order?.id]);
-    const { trackerData } = useOrderResource(memoizedOrder, { loadEta: false });
-    const distanceLoadedRef = useRef(false);
+    const [showMore, setShowMore] = useState(false);
     const isUpdatingActivity = useRef(false);
     // ShipCode: a proof that was uploaded but whose status update failed; reused when the driver retries
     // the same step, so they don't have to sign/scan/photograph again
     const pendingProofRef = useRef<{ code: string; proof: any } | null>(null);
     const listenerRef = useRef();
     const activitySheetRef = useRef();
+    const status = order.getAttribute('status');
     const isAdhoc = order.getAttribute('adhoc') === true;
     const isIncomingAdhoc = isAdhoc && order.getAttribute('driver_assigned') === null;
     const isDriverAssigned = order.getAttribute('driver_assigned') !== null;
-    const isOrderPing = isDriverAssigned === false && isAdhoc === true && !['completed', 'canceled'].includes(order.getAttribute('status'));
-    const isNotStarted = order.isNotStarted && !order.isCanceled && !isOrderPing && order.getAttribute('status') !== 'completed';
-    const isNavigatable = (order.isDispatched || order.isInProgress) && !['completed', 'canceled'].includes(order.getAttribute('status')) && !isIncomingAdhoc;
+    const isOrderPing = isDriverAssigned === false && isAdhoc === true && !['completed', 'canceled'].includes(status);
+    const isFinished = ['completed', 'canceled'].includes(status);
+    const isNotStarted = order.isNotStarted && !order.isCanceled && !isOrderPing && status !== 'completed';
+    const isInProgress = order.isInProgress && !isFinished;
     const isMultipleWaypointOrder = (order.getAttribute('payload.waypoints', []) ?? []).length > 0;
-    const customFieldKeys = order.getAttribute('custom_fields', []) ?? [];
     const showLoadingOverlay = isLoading('activityUpdate');
     // Alert destination changed state
     const [showDestAlert, setShowDestAlert] = useState(false);
     const [prevDest, setPrevDest] = useState<any>(null);
     const [currDest, setCurrDest] = useState<any>(null);
+
+    const plain = useMemo(() => order.serialize(), [order]);
+    const stops = useMemo(() => jobStops(plain), [plain]);
+    const stage = useMemo(() => jobStage(plain), [plain]);
+    const currentStop = stops.find((stop) => stop.current) ?? stops[0];
+    const customer = order.getAttribute('customer');
+    const entities = order.getAttribute('payload.entities', []) ?? [];
+    const podMethod = order.getAttribute('pod_required') ? order.getAttribute('pod_method') : null;
+    const scheduledAt = order.getAttribute('scheduled_at');
+    const trackingNumber = order.getAttribute('tracking_number.tracking_number') ?? order.getAttribute('tracking') ?? order.id;
+    const notes = order.getAttribute('notes');
 
     const destination = useMemo(() => {
         const pickup = order.getAttribute('payload.pickup');
@@ -121,32 +108,6 @@ const OrderScreen = ({ route }) => {
 
         return new Place(destination, adapter);
     }, [order, adapter]);
-
-    const entitiesByDestination = useMemo(() => {
-        const waypoints = order.getAttribute('payload.waypoints', []) ?? [];
-        const entities = order.getAttribute('payload.entities', []) ?? [];
-
-        // Return an empty array if there are no waypoints.
-        if (!waypoints || waypoints.length === 0) {
-            return [];
-        }
-
-        // Build the groups based on destination id.
-        return waypoints.reduce((groups, waypoint) => {
-            const destination = waypoint?.id;
-            if (destination) {
-                const destinationEntities = entities.filter((entity) => entity.destination === destination);
-                if (destinationEntities.length > 0) {
-                    groups.push({
-                        destination,
-                        waypoint,
-                        entities: destinationEntities,
-                    });
-                }
-            }
-            return groups;
-        }, []);
-    }, [order]);
 
     const waypointsInProgress = useMemo(() => {
         const waypoints = order.getAttribute('payload.waypoints', []) ?? [];
@@ -160,58 +121,50 @@ const OrderScreen = ({ route }) => {
         }
 
         return waypoints
-            .filter((waypoint) => {
-                // Ensure waypoint.tracking exists and isn't one of the skipped statuses.
-                return waypoint?.tracking && !statusesToSkip.includes(waypoint.tracking.toLowerCase());
-            })
+            .filter((waypoint) => waypoint?.tracking && !statusesToSkip.includes(waypoint.tracking.toLowerCase()))
             .map((waypoint) => restoreFleetbasePlace(waypoint, adapter));
     }, [order, adapter]);
 
-    const startNavigation = useCallback(async () => {
-        if (Platform.OS === 'android') {
-            LaunchNavigator.setGoogleApiKey(config('GOOGLE_MAPS_API_KEY'));
+    // ShipCode: hand turn-by-turn over to Google Maps (the app keeps sending the driver's location meanwhile)
+    const openGoogleMaps = useCallback(async () => {
+        let links = null;
+        try {
+            const [latitude, longitude] = getCoordinates(destination);
+            links = googleMapsLinks(latitude, longitude);
+        } catch (err) {
+            links = null;
         }
-
-        const apps = await LaunchNavigator.getAvailableApps();
-        const availableApps = Object.keys(apps).filter((appName) => apps[appName] === true);
-
-        showActionSheet({
-            options: [...availableApps.map((appName) => LaunchNavigator.APP_NAMES[appName]), t('common.cancel')],
-            cancelButtonIndex: availableApps.length,
-            onSelect: async (buttonIndex) => {
-                if (buttonIndex === availableApps.length) return;
-
-                const app = availableApps[buttonIndex];
-                const destinationCoordinates = getCoordinates(destination);
-
-                try {
-                    await LaunchNavigator.navigate(destinationCoordinates, {
-                        app,
-                        launchMode: LaunchNavigator.LAUNCH_MODE.TURN_BY_TURN,
-                        destinationName: destination.getAttribute('name') ?? destination.getAttribute('street1'),
-                    });
-                } catch (err) {
-                    console.warn('Error launching navigation:', err);
-                }
-            },
-        });
+        if (!links) {
+            toast.error(tr('This stop has no map location.'));
+            return;
+        }
+        try {
+            if (Platform.OS === 'android' && (await Linking.canOpenURL(links.app))) {
+                await Linking.openURL(links.app);
+            } else {
+                await Linking.openURL(links.web);
+            }
+        } catch (err) {
+            try {
+                await Linking.openURL(links.web);
+            } catch (error) {
+                toast.error(tr('Unable to open Google Maps.'));
+            }
+        }
     }, [destination]);
 
-    const alertDestinationChanged = (previousDestination, currentDestination, order) => {
-        return Alert.alert(
-            tr("Waypoint Completed"),
-            `Waypoint activity completed for destination ${previousDestination.getAttribute('address')}. Your current destination is now ${currentDestination.getAttribute('address')}. You can change the destination at anytime by pressing the "Current Destination" button.`,
-            [
-                {
-                    text: 'Continue',
-                    isPreferred: true,
-                    onPress: () => {
-                        return startOrder({ skipDispatch: true });
-                    },
-                },
-            ]
-        );
-    };
+    const callNumber = useCallback(async (phone) => {
+        const link = phoneLink(phone);
+        if (!link) {
+            toast.error(tr('No phone number for this stop.'));
+            return;
+        }
+        try {
+            await Linking.openURL(link);
+        } catch (err) {
+            toast.error(tr('Unable to start the call.'));
+        }
+    }, []);
 
     const updateOrder = useCallback(
         (order) => {
@@ -221,22 +174,10 @@ const OrderScreen = ({ route }) => {
         [setOrder, updateStorageOrder]
     );
 
-    const getDistanceMatrix = useCallback(async () => {
-        if (distanceLoadedRef.current) return;
-        try {
-            const distanceMatrixData = await order.getDistanceAndTime();
-            setDistanceMatrix(distanceMatrixData);
-            distanceLoadedRef.current = true;
-        } catch (err) {
-            console.warn('Error loading order distance matrix:', err);
-        }
-    }, [order]);
-
     const reloadOrder = useCallback(async () => {
         try {
             const reloadedOrder = await runWithLoading(order.reload(), 'isReloading');
             updateOrder(reloadedOrder);
-            distanceLoadedRef.current = false;
         } catch (err) {
             console.warn('Error reloading order:', err);
             toast.error(errorMessage(err, tr('Unable to load the order. Pull down to try again.')));
@@ -269,8 +210,8 @@ const OrderScreen = ({ route }) => {
                 updateOrder(updatedOrder);
             } catch (err) {
                 console.warn('Error starting order:', err, err.message);
-                const errorMessage = err.message ?? '';
-                if (errorMessage.startsWith('Order has not been dispatched')) {
+                const message = err?.message ?? '';
+                if (message.startsWith('Order has not been dispatched')) {
                     return Alert.alert(tr("Order Not Dispatched Yet"), tr("This order is not yet dispatched, are you sure you want to continue?"), [
                         {
                             text: tr("Yes"),
@@ -293,42 +234,6 @@ const OrderScreen = ({ route }) => {
         },
         [order, adapter]
     );
-
-    const updateOrderActivity = useCallback(async () => {
-        activitySheetRef.current?.openBottomSheet();
-
-        try {
-            const activity = await runWithLoading(order.getNextActivity({ waypoint: destination?.id }), 'nextOrderActivity');
-            if (activity.code === 'dispatched') {
-                return Alert.alert(tr("Warning!"), tr("This order is not yet dispatched, are you sure you want to continue?"), [
-                    {
-                        text: tr("Yes"),
-                        onPress: async () => {
-                            try {
-                                const updatedOrder = await order.updateActivity({ skipDispatch: true });
-                                updateOrder(updatedOrder);
-                            } catch (err) {
-                                console.warn('Error updating order activity:', err);
-                                toast.error(errorMessage(err, tr('Unable to update the order status. Please try again.')));
-                            }
-                        },
-                    },
-                    {
-                        text: 'Cancel',
-                        onPress: () => {
-                            return reloadOrder();
-                        },
-                    },
-                ]);
-            }
-
-            setNextActivity(activity);
-        } catch (err) {
-            console.warn('Error fetching next activity for order:', err);
-            activitySheetRef.current?.closeBottomSheet();
-            toast.error(errorMessage(err, tr('Unable to load the next steps. Please try again.')));
-        }
-    }, [order]);
 
     const sendOrderActivityUpdate = useCallback(
         async (activity, proof) => {
@@ -409,11 +314,11 @@ const OrderScreen = ({ route }) => {
             "By accepting this ad-hoc order it will become assigned to you and the order will start immediatley."
         ), [
             {
-                text: 'Cancel',
+                text: tr('Cancel'),
                 style: 'cancel',
             },
             {
-                text: 'Accept',
+                text: tr('Accept'),
                 onPress: async () => {
                     setIsAccepting(true);
 
@@ -435,11 +340,11 @@ const OrderScreen = ({ route }) => {
             "By dimissing this ad-hoc order it will no longer display as an available order."
         ), [
             {
-                text: 'Cancel',
+                text: tr('Cancel'),
                 style: 'cancel',
             },
             {
-                text: 'OK',
+                text: tr('OK'),
                 onPress: () => {
                     setDimissedOrders((prevDismissedOrders) => [...prevDismissedOrders, order.id]);
                     navigation.goBack();
@@ -455,12 +360,6 @@ const OrderScreen = ({ route }) => {
             setOrder(order.setAdapter(adapter));
         }
     }, [adapter]);
-
-    useEffect(() => {
-        if (order && !distanceLoadedRef.current) {
-            getDistanceMatrix();
-        }
-    }, [order, getDistanceMatrix]);
 
     useEffect(() => {
         if (listenerRef.current) {
@@ -510,8 +409,65 @@ const OrderScreen = ({ route }) => {
         }
     }, [store.proof]);
 
+    const loadUpcomingSteps = useCallback(async () => {
+        try {
+            const result = await order.getNextActivity({ waypoint: destination?.id });
+            const steps = (Array.isArray(result) ? result : [result]).filter((step) => step?.code && step.code !== 'dispatched');
+            setUpcomingSteps(steps);
+            return steps;
+        } catch (err) {
+            console.warn('Error loading next steps:', err);
+            setUpcomingSteps(null);
+            return null;
+        }
+    }, [order, destination]);
+
+    // ShipCode: the slide button takes the next step; when the order config offers several, the driver picks one
+    const handleNextStep = useCallback(async () => {
+        let steps = upcomingSteps;
+        if (!steps?.length) {
+            try {
+                const result = await runWithLoading(order.getNextActivity({ waypoint: destination?.id }), 'nextOrderActivity');
+                steps = (Array.isArray(result) ? result : [result]).filter((step) => step?.code && step.code !== 'dispatched');
+            } catch (err) {
+                console.warn('Error fetching next activity for order:', err);
+                toast.error(errorMessage(err, tr('Unable to load the next steps. Please try again.')));
+                return;
+            }
+        }
+        if (!steps?.length) {
+            toast.error(tr('There is no next step for this job. Pull down to refresh.'));
+            return;
+        }
+        if (steps.length === 1) {
+            return sendOrderActivityUpdate(steps[0]);
+        }
+        setNextActivity(steps);
+        activitySheetRef.current?.openBottomSheet();
+    }, [upcomingSteps, order, destination, runWithLoading, sendOrderActivityUpdate]);
+
+    const currentWaypointId = order.getAttribute('payload.current_waypoint');
+    useEffect(() => {
+        setUpcomingSteps(null);
+        if (isInProgress) {
+            loadUpcomingSteps();
+        }
+    }, [status, currentWaypointId, isInProgress]);
+
+    const STAGES = [tr('Start'), tr('To pickup'), tr('To drop-off'), tr('Delivered successfully')];
+    const PodIcon = podMethod === 'signature' ? Signature : podMethod === 'photo' ? Camera : QrCode;
+    const podName = { signature: tr('Signature'), photo: tr('Photo'), scan: tr('QR code'), qr_code: tr('QR code') }[podMethod] ?? podMethod;
+    const stepBusy = isLoading('startOrder') || isLoading('nextOrderActivity') || isLoading('activityUpdate') || Boolean(activityLoading);
+    const slideLabel = isNotStarted
+        ? tr('Slide to start the job')
+        : upcomingSteps?.length === 1
+          ? stepLabel(upcomingSteps[0])
+          : tr('Slide to update status');
+    const currentPlace = currentStop?.place;
+    const stopPhone = currentPlace?.phone ?? (currentStop?.role === 'dropoff' ? customer?.phone : null);
+
     return (
-        <YStack flex={1} bg='$background'>
+        <View style={styles.flex}>
             <DestinationChangedAlert
                 visible={showDestAlert}
                 previousDestination={prevDest}
@@ -521,203 +477,257 @@ const OrderScreen = ({ route }) => {
                 }}
             />
             <ScrollView
+                style={styles.flex}
                 showsVerticalScrollIndicator={false}
-                showsHorizontalScrollIndicator={false}
-                refreshControl={<RefreshControl refreshing={isLoading('isReloading')} onRefresh={reloadOrder} tintColor={theme['$blue-500'].val} />}
+                refreshControl={<RefreshControl refreshing={isLoading('isReloading')} onRefresh={reloadOrder} tintColor={BRAND.orange} colors={[BRAND.orange]} />}
             >
-                <YStack position='relative' width='100%' height={350} borderBottomWidth={0} borderColor='$borderColorWithShadow'>
-                    <YStack position='absolute' top={0} left={0} right={0} zIndex={1} onLayout={(event) => setMapHeaderHeight(event.nativeEvent.layout.height)}>
-                        <XStack bg='$info' borderBottomWidth={1} borderColor='$infoBorder' padding='$3' space='$2'>
-                            <YStack>
-                                <Image
-                                    width={60}
-                                    height={60}
-                                    bg='white'
-                                    padding='$1'
-                                    borderRadius='$1'
-                                    source={{ uri: `data:image/png;base64,${order.getAttribute('tracking_number.qr_code')}` }}
-                                />
-                            </YStack>
-                            <XStack flex={1} justifyContent='space-between'>
-                                <YStack flex={1}>
-                                    <Text color={isDarkMode ? '$textPrimary' : '$gray-100'} fontSize={19} fontWeight='bold'>
-                                        {order.getAttribute('tracking_number.tracking_number')}
-                                    </Text>
-                                    <Text color={isDarkMode ? '$textPrimary' : '$gray-200'} fontSize={15}>
-                                        {formatDate(new Date(order.getAttribute('created_at')), 'PP HH:mm')}
-                                    </Text>
-                                </YStack>
-                                <YStack>
-                                    <Badge status={order.getAttribute('status')} />
-                                </YStack>
-                            </XStack>
-                        </XStack>
-                    </YStack>
+                <View style={{ height: 300 + insets.top }}>
                     <LiveOrderRoute
                         order={order}
                         zoom={4}
-                        // The order header covers the top of the map: keep the stops below it
-                        edgePaddingTop={mapHeaderHeight + 100}
-                        edgePaddingBottom={30}
-                        edgePaddingLeft={30}
-                        edgePaddingRight={30}
+                        edgePaddingTop={insets.top + 70}
+                        edgePaddingBottom={40}
+                        edgePaddingLeft={40}
+                        edgePaddingRight={40}
                         focusCurrentDestination={isMultipleWaypointOrder}
                         currentDestination={destination}
                     />
-                </YStack>
-                <ActionContainer space='$3'>
-                    {isOldAndroid && showLoadingOverlay && (
-                        <YStack>
-                            <XStack alignItems='center' gap='$2' borderWidth={1} borderColor='$infoBorder' bg='$info' py='$2' px='$3' borderRadius='$5'>
-                                <SafeSpinner color={theme.infoText.val} />
-                                <Text color='$infoText' fontSize='$4'>
-                                    {loadingOverlayMessage}
-                                </Text>
-                            </XStack>
-                        </YStack>
+                </View>
+
+                <View style={styles.sheet}>
+                    <View style={styles.titleRow}>
+                        <Text color={BRAND.navy} fontSize={21} fontWeight='700' flex={1} numberOfLines={1} selectable>
+                            {trackingNumber}
+                        </Text>
+                        <StatusTag status={status} />
+                    </View>
+                    {scheduledAt ? (
+                        <Text color={BRAND.textSecondary} fontSize={15} mt={-6}>
+                            {tr('Scheduled {date}', { date: formatDate(new Date(scheduledAt), 'd MMM yyyy HH:mm') })}
+                        </Text>
+                    ) : null}
+
+                    {(isInProgress || status === 'completed') && (
+                        <View style={styles.stages}>
+                            {STAGES.map((label, index) => (
+                                <View key={label} style={styles.stage}>
+                                    <View
+                                        style={[
+                                            styles.stageBar,
+                                            { backgroundColor: index < stage.done && index !== stage.active ? BRAND.green : index === stage.active ? BRAND.orange : BRAND.border },
+                                        ]}
+                                    />
+                                    <Text
+                                        fontSize={12}
+                                        fontWeight={index === stage.active ? '700' : '500'}
+                                        color={index === stage.active ? BRAND.orangeText : index < stage.done ? BRAND.green : BRAND.textSecondary}
+                                        numberOfLines={1}
+                                    >
+                                        {label}
+                                    </Text>
+                                </View>
+                            ))}
+                        </View>
                     )}
-                    <XStack space='$2' ml={-5}>
-                        {isIncomingAdhoc && (
-                            <XStack flex={1} space='$2' ml={5}>
-                                <Button onPress={handleAdhocAccept} flex={1} bg='$success' borderWidth={1} borderColor='$successBorder' disabled={isAccepting}>
-                                    <Button.Icon>{isAccepting ? <SafeSpinner color={theme.successText.val} /> : <FontAwesomeIcon icon={faCheck} color={theme.successText.val} />}</Button.Icon>
-                                    <Button.Text color='$successText'>{tr("Accept Order")}</Button.Text>
-                                </Button>
-                                <Button onPress={handleAdhocDismissal} flex={1} bg='$error' borderWidth={1} borderColor='$errorBorder' disabled={isAccepting}>
-                                    <Button.Icon>
-                                        <FontAwesomeIcon icon={faBan} color={theme.errorText.val} />
-                                    </Button.Icon>
-                                    <Button.Text color='$errorText'>{tr("Dismiss Order")}</Button.Text>
-                                </Button>
-                            </XStack>
-                        )}
-                        {isNotStarted && (
-                            <Button onPress={() => startOrder()} bg='$success' borderWidth={1} borderColor='$successBorder'>
-                                <Button.Icon>
-                                    {isLoading('startOrder') ? <SafeSpinner color={theme.successText.val} /> : <FontAwesomeIcon icon={faFlagCheckered} color={theme.successText.val} />}
-                                </Button.Icon>
-                                <Button.Text color='$successText'>{tr("Start Order")}</Button.Text>
-                            </Button>
-                        )}
-                        {order.isInProgress && (
-                            <Button onPress={() => updateOrderActivity()} bg='$success' borderWidth={1} borderColor='$successBorder'>
-                                <Button.Icon>
-                                    {isLoading('nextOrderActivity') ? <SafeSpinner color={theme.successText.val} /> : <FontAwesomeIcon icon={faPenToSquare} color={theme.infoText.val} />}
-                                </Button.Icon>
-                                <Button.Text color='$successText'>{tr("Update Activity")}</Button.Text>
-                            </Button>
-                        )}
-                        {isNavigatable && (
-                            <Button onPress={startNavigation} bg='$info' borderWidth={1} borderColor='$infoBorder'>
-                                <Button.Icon>{isLoading('startNavigation') ? <SafeSpinner color={theme.infoText.val} /> : <FontAwesomeIcon icon={faPaperPlane} color={theme.infoText.val} />}</Button.Icon>
-                                <Button.Text color='$infoText'>{tr("Start Navigation")}</Button.Text>
-                            </Button>
-                        )}
-                    </XStack>
-                    {!isIncomingAdhoc && (
-                        <YStack>
-                            <CurrentDestinationSelect
-                                destination={destination}
-                                waypoints={waypointsInProgress}
-                                onChange={setOrderDestination}
-                                isLoading={isLoading('setOrderDestination')}
-                                snapTo='80%'
-                            />
-                        </YStack>
-                    )}
-                </ActionContainer>
-                <SectionHeader title={tr("Order Information")} />
-                <YStack py='$4'>
-                    <SectionInfoLine title={tr('ID')} value={order.id} />
-                    <Separator />
-                    <SectionInfoLine title={tr("Internal ID")} value={order.getAttribute('internal_id')} />
-                    <Separator />
-                    <SectionInfoLine title={tr("Tracking Number")} value={order.getAttribute('tracking_number.tracking_number')} />
-                    <Separator />
-                    <SectionInfoLine title={tr("Proof of Delivery")} value={order.getAttribute('pod_required') ? titleize(order.getAttribute('pod_method')) : tr("N/A")} />
-                    <Separator />
-                    <SectionInfoLine title={tr("Type")} value={tr(titleize(order.getAttribute('type')))} />
-                    <Separator />
-                    <SectionInfoLine title={tr("Date Created")} value={formatDate(new Date(order.getAttribute('created_at')), 'PP HH:mm')} />
-                    <Separator />
-                    <SectionInfoLine title={tr("Date Scheduled")} value={order.getAttribute('scheduled_at') ? formatDate(new Date(order.getAttribute('scheduled_at')), 'PP HH:mm') : '-'} />
-                    <Separator />
-                    <SectionInfoLine title={tr("Date Dispatched")} value={order.getAttribute('dispatched_at') ? formatDate(new Date(order.getAttribute('dispatched_at')), 'PP HH:mm') : '-'} />
-                    {customFieldKeys.map((key, index) => (
-                        <YStack key={index}>
-                            <Separator />
-                            <SectionInfoLine title={smartHumanize(key)} value={order.getAttribute(key)} />
-                        </YStack>
-                    ))}
-                </YStack>
-                <SectionHeader title={tr("Order Route")} />
-                <YStack px='$3' py='$4'>
-                    <OrderWaypointList order={order} />
-                </YStack>
-                <SectionHeader title={tr("Order Progress")} />
-                <YStack>
-                    <YStack px='$3' py='$4'>
-                        <OrderProgressBar
-                            order={order}
-                            progress={trackerData.progress_percentage}
-                            firstWaypointCompleted={trackerData.first_waypoint_completed}
-                            lastWaypointCompleted={trackerData.last_waypoint_completed}
+
+                    {isInProgress && currentPlace ? (
+                        <View style={styles.nowCard}>
+                            <Text color={BRAND.orangeText} fontSize={14} fontWeight='700'>
+                                {currentStop.role === 'dropoff' ? tr('Going to deliver at') : currentStop.role === 'pickup' ? tr('Going to pick up at') : tr('Going to')}
+                            </Text>
+                            <Text color={BRAND.navy} fontSize={19} fontWeight='700'>
+                                {currentPlace.name ?? currentPlace.street1}
+                            </Text>
+                            <Text color={BRAND.textSecondary} fontSize={15}>
+                                {placeAddress(currentPlace)}
+                            </Text>
+                            <View style={styles.row}>
+                                <Pressable style={({ pressed }) => [styles.outlineButton, pressed && styles.pressed]} onPress={() => callNumber(stopPhone)} accessibilityRole='button'>
+                                    <Phone size={20} color={BRAND.navy} weight='bold' />
+                                    <Text color={BRAND.navy} fontSize={16} fontWeight='700'>
+                                        {tr('Call')}
+                                    </Text>
+                                </Pressable>
+                                <Pressable
+                                    style={({ pressed }) => [styles.navButton, pressed && styles.pressed]}
+                                    onPress={openGoogleMaps}
+                                    accessibilityRole='button'
+                                    testID='open-google-maps'
+                                >
+                                    <NavigationArrow size={20} color='#fff' weight='fill' />
+                                    <Text color='#fff' fontSize={16} fontWeight='700'>
+                                        {tr('Navigate with Google Maps')}
+                                    </Text>
+                                </Pressable>
+                            </View>
+                        </View>
+                    ) : null}
+
+                    {isMultipleWaypointOrder && !isIncomingAdhoc && isInProgress ? (
+                        <CurrentDestinationSelect
+                            destination={destination}
+                            waypoints={waypointsInProgress}
+                            onChange={setOrderDestination}
+                            isLoading={isLoading('setOrderDestination')}
+                            snapTo='80%'
                         />
-                    </YStack>
-                    <YStack pb='$3'>
-                        <SectionInfoLine title={tr("Current Destination")} value={trackerData.current_destination?.address} />
-                        <Separator />
-                        <SectionInfoLine title={tr("Next Destination")} value={trackerData.next_destination?.address} />
-                        <Separator />
-                        <SectionInfoLine title={tr("Total Distance")} value={formatMeters(trackerData.total_distance)} />
-                        <Separator />
-                        <SectionInfoLine title={tr("Start Time")} value={trackerData.start_time ? '-' : trackerData.start_time} />
-                        <Separator />
-                        <SectionInfoLine title={tr("Current ETA")} value={trackerData.current_destination_eta === -1 ? tr("N/A") : formatDuration(trackerData.current_destination_eta)} />
-                        <Separator />
-                        <SectionInfoLine title={tr("ECT")} value={trackerData.estimated_completion_time_formatted} />
-                    </YStack>
-                </YStack>
-                <SectionHeader title={tr("Order Notes")} />
-                <YStack px='$3' py='$4'>
-                    <Text color='$textPrimary'>{order.getAttribute('notes', tr("N/A")) ?? tr("N/A")}</Text>
-                </YStack>
-                <SectionHeader title={tr("Order Proof")} />
-                <YStack>
-                    <OrderProofOfDelivery order={order} />
-                </YStack>
-                <SectionHeader title={tr("Order Payload")} />
-                <YStack>
-                    <OrderPayloadEntities order={order} onPress={({ entity, waypoint }) => navigation.navigate('Entity', { entity, waypoint })} />
-                </YStack>
-                {order.isAttributeFilled('customer') && (
-                    <>
-                        <SectionHeader title={tr("Customer")} />
-                        <YStack px='$3' py='$4'>
-                            <OrderCustomerCard customer={order.getAttribute('customer')} />
-                        </YStack>
-                    </>
-                )}
-                <SectionHeader title={tr("Order Documents & Files")} />
-                <YStack>
-                    <OrderDocumentFiles order={order} />
-                </YStack>
-                <SectionHeader title={tr("Order Comments")} />
-                <YStack px='$2' py='$4'>
-                    <OrderCommentThread order={order} />
-                </YStack>
-                <Spacer height={200} />
+                    ) : null}
+
+                    <View style={styles.card}>
+                        {stops.map((stop, index) => {
+                            const last = index === stops.length - 1;
+                            const label = stop.role === 'pickup' ? tr('Pick up') : stop.role === 'dropoff' ? tr('Drop off') : tr('Stop {n}', { n: index + 1 });
+                            return (
+                                <View key={`${stop.place?.id ?? index}`} style={styles.stop}>
+                                    <View style={styles.rail}>
+                                        <View
+                                            style={[
+                                                stop.role === 'dropoff' ? styles.squareDot : styles.roundDot,
+                                                { backgroundColor: stop.done ? BRAND.green : stop.role === 'dropoff' ? BRAND.orange : BRAND.navy },
+                                            ]}
+                                        >
+                                            {stop.done ? <Check size={10} color='#fff' weight='bold' /> : null}
+                                        </View>
+                                        {!last ? <View style={styles.railLine} /> : null}
+                                    </View>
+                                    <View style={[styles.flex, { paddingBottom: last ? 0 : 16 }]}>
+                                        <Text color={stop.current ? BRAND.orangeText : BRAND.textSecondary} fontSize={13} fontWeight='700'>
+                                            {label}
+                                            {stop.current && isInProgress ? ` · ${tr('Now')}` : ''}
+                                        </Text>
+                                        <Text color={BRAND.navy} fontSize={17} fontWeight='700'>
+                                            {stop.place?.name ?? stop.place?.street1 ?? '-'}
+                                        </Text>
+                                        <Text color={BRAND.textSecondary} fontSize={14}>
+                                            {placeAddress(stop.place)}
+                                        </Text>
+                                    </View>
+                                </View>
+                            );
+                        })}
+                    </View>
+
+                    <View style={[styles.card, styles.customerRow]}>
+                        <View style={styles.avatar}>
+                            <User size={22} color={BRAND.navy} />
+                        </View>
+                        <View style={styles.flex}>
+                            <Text color={BRAND.textSecondary} fontSize={13}>
+                                {tr('Customer')}
+                            </Text>
+                            <Text color={BRAND.navy} fontSize={17} fontWeight='700' numberOfLines={1}>
+                                {customer?.name ?? tr('No customer name')}
+                            </Text>
+                        </View>
+                        {customer?.phone ? (
+                            <Pressable style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]} onPress={() => callNumber(customer.phone)} accessibilityRole='button' accessibilityLabel={tr('Call')}>
+                                <Phone size={22} color={BRAND.navy} weight='bold' />
+                            </Pressable>
+                        ) : null}
+                    </View>
+
+                    <View style={styles.chips}>
+                        {podMethod ? (
+                            <View style={styles.chip}>
+                                <PodIcon size={18} color={BRAND.navy} />
+                                <Text color={BRAND.navy} fontSize={14} fontWeight='600'>
+                                    {tr('Proof: {method}', { method: podName })}
+                                </Text>
+                            </View>
+                        ) : null}
+                        {entities.length ? (
+                            <View style={styles.chip}>
+                                <Package size={18} color={BRAND.navy} />
+                                <Text color={BRAND.navy} fontSize={14} fontWeight='600'>
+                                    {tr('{n} items', { n: entities.length })}
+                                </Text>
+                            </View>
+                        ) : null}
+                    </View>
+
+                    {notes ? (
+                        <View style={styles.card}>
+                            <Text color={BRAND.textSecondary} fontSize={13} fontWeight='700'>
+                                {tr('Notes')}
+                            </Text>
+                            <Text color={BRAND.navy} fontSize={15}>
+                                {notes}
+                            </Text>
+                        </View>
+                    ) : null}
+
+                    <Pressable onPress={() => setShowMore((value) => !value)} style={styles.moreToggle} accessibilityRole='button'>
+                        <Text color={BRAND.orangeText} fontSize={15} fontWeight='700'>
+                            {showMore ? tr('Hide details') : tr('More details')}
+                        </Text>
+                    </Pressable>
+                    {showMore ? (
+                        <View style={styles.more}>
+                            <OrderProofOfDelivery order={order} />
+                            <OrderPayloadEntities order={order} onPress={({ entity, waypoint }) => navigation.navigate('Entity', { entity, waypoint })} />
+                            <OrderDocumentFiles order={order} />
+                        </View>
+                    ) : null}
+                    <View style={{ height: 24 }} />
+                </View>
             </ScrollView>
-            {isOldAndroid ? (
-                <YStack />
-            ) : (
-                <LoadingOverlay
-                    text={loadingOverlayMessage}
-                    visible={showLoadingOverlay}
-                    spinnerColor={isDarkMode ? '$textPrimary' : '$white'}
-                    textColor={isDarkMode ? '$textPrimary' : '$white'}
-                />
-            )}
+
+            <Pressable
+                onPress={() => navigation.goBack()}
+                style={[styles.back, { top: insets.top + 10 }]}
+                accessibilityRole='button'
+                accessibilityLabel={tr('Back')}
+                testID='order-back'
+            >
+                <ArrowLeft size={24} color={BRAND.navy} weight='bold' />
+            </Pressable>
+
+            <View style={[styles.actionBar, { paddingBottom: insets.bottom + 12 }]}>
+                {isOldAndroid && showLoadingOverlay && loadingOverlayMessage ? (
+                    <View style={styles.inlineLoading}>
+                        <Spinner color={BRAND.orange} />
+                        <Text color={BRAND.navy} fontSize={15}>
+                            {loadingOverlayMessage}
+                        </Text>
+                    </View>
+                ) : null}
+                {isIncomingAdhoc ? (
+                    <View style={styles.row}>
+                        <Pressable onPress={handleAdhocAccept} disabled={isAccepting} style={[styles.navButton, { backgroundColor: BRAND.green }]} accessibilityRole='button'>
+                            {isAccepting ? <Spinner color='#fff' /> : <Check size={20} color='#fff' weight='bold' />}
+                            <Text color='#fff' fontSize={16} fontWeight='700'>
+                                {tr('Accept Order')}
+                            </Text>
+                        </Pressable>
+                        <Pressable onPress={handleAdhocDismissal} disabled={isAccepting} style={styles.outlineButton} accessibilityRole='button'>
+                            <X size={20} color={BRAND.red} weight='bold' />
+                            <Text color={BRAND.red} fontSize={16} fontWeight='700'>
+                                {tr('Dismiss Order')}
+                            </Text>
+                        </Pressable>
+                    </View>
+                ) : isNotStarted ? (
+                    <SlideToConfirm label={slideLabel} onConfirm={() => startOrder()} loading={isLoading('startOrder')} />
+                ) : isInProgress ? (
+                    <SlideToConfirm label={slideLabel} onConfirm={handleNextStep} loading={stepBusy} />
+                ) : status === 'completed' ? (
+                    <View style={[styles.finished, { backgroundColor: BRAND.greenSoft }]}>
+                        <Check size={22} color={BRAND.green} weight='bold' />
+                        <Text color={BRAND.green} fontSize={17} fontWeight='700'>
+                            {tr('Job delivered')}
+                        </Text>
+                    </View>
+                ) : status === 'canceled' ? (
+                    <View style={[styles.finished, { backgroundColor: '#FEE2E2' }]}>
+                        <X size={22} color={BRAND.red} weight='bold' />
+                        <Text color={BRAND.red} fontSize={17} fontWeight='700'>
+                            {tr('This job was canceled')}
+                        </Text>
+                    </View>
+                ) : null}
+            </View>
+
+            {isOldAndroid ? null : <LoadingOverlay text={loadingOverlayMessage} visible={showLoadingOverlay} spinnerColor='$white' textColor='$white' />}
             <OrderActivitySelect
                 ref={activitySheetRef}
                 onChange={sendOrderActivityUpdate}
@@ -729,8 +739,82 @@ const OrderScreen = ({ route }) => {
                 portalHost='OrderScreenPortal'
             />
             <PortalHost name='OrderScreenPortal' />
-        </YStack>
+        </View>
     );
 };
+
+const styles = StyleSheet.create({
+    flex: { flex: 1 },
+    sheet: {
+        marginTop: -12,
+        backgroundColor: BRAND.background,
+        borderTopLeftRadius: BRAND.radius,
+        borderTopRightRadius: BRAND.radius,
+        paddingHorizontal: 16,
+        paddingTop: 18,
+        gap: 14,
+    },
+    titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    stages: { flexDirection: 'row', gap: 6 },
+    stage: { flex: 1, gap: 4 },
+    stageBar: { height: 6, borderRadius: 2 },
+    nowCard: { backgroundColor: '#fff', borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: BRAND.orange, padding: 14, gap: 4 },
+    row: { flexDirection: 'row', gap: 10, marginTop: 10 },
+    outlineButton: {
+        height: 50,
+        paddingHorizontal: 16,
+        borderRadius: BRAND.radius,
+        borderWidth: 1.5,
+        borderColor: BRAND.border,
+        backgroundColor: '#fff',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+    },
+    navButton: {
+        flex: 1,
+        height: 50,
+        borderRadius: BRAND.radius,
+        backgroundColor: BRAND.navy,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        paddingHorizontal: 10,
+    },
+    pressed: { opacity: 0.8 },
+    card: { backgroundColor: '#fff', borderRadius: BRAND.radius, borderWidth: 1, borderColor: BRAND.border, padding: 14, gap: 2 },
+    stop: { flexDirection: 'row', gap: 12 },
+    rail: { width: 18, alignItems: 'center', paddingTop: 3 },
+    roundDot: { width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+    squareDot: { width: 16, height: 16, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
+    railLine: { flex: 1, width: 2, backgroundColor: BRAND.border, marginTop: 4 },
+    customerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: BRAND.navySoft ?? '#E8EDF4', alignItems: 'center', justifyContent: 'center' },
+    iconButton: { width: 48, height: 48, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: BRAND.border, alignItems: 'center', justifyContent: 'center' },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fff', borderWidth: 1, borderColor: BRAND.border, borderRadius: BRAND.radius, paddingHorizontal: 10, paddingVertical: 7 },
+    moreToggle: { alignSelf: 'center', paddingVertical: 8 },
+    more: { backgroundColor: '#fff', borderRadius: BRAND.radius, overflow: 'hidden' },
+    back: {
+        position: 'absolute',
+        left: 16,
+        width: 46,
+        height: 46,
+        borderRadius: BRAND.radius,
+        backgroundColor: '#fff',
+        alignItems: 'center',
+        justifyContent: 'center',
+        elevation: 4,
+        shadowColor: '#000',
+        shadowOpacity: 0.15,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 2 },
+    },
+    actionBar: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: BRAND.border, paddingHorizontal: 16, paddingTop: 12, gap: 8 },
+    inlineLoading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    finished: { height: 56, borderRadius: BRAND.radius, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+});
 
 export default OrderScreen;

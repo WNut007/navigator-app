@@ -16,6 +16,8 @@ import Spacer from './Spacer';
 import Badge from './Badge';
 import SafeSpinner from './SafeSpinner';
 import { tr } from '../utils/tr';
+import { stepLabel } from '../utils/order-steps';
+import { BRAND } from '../constants/brand';
 
 const OrderActivitySelect = forwardRef(({ onChange, waypoint, activities = [], snapTo = '100%', isLoading = false, activityLoading, portalHost = 'MainPortal', ...props }, ref) => {
     const theme = useTheme();
@@ -51,26 +53,26 @@ const OrderActivitySelect = forwardRef(({ onChange, waypoint, activities = [], s
     };
 
     const renderActivity = ({ item: activity }) => {
-        const statusColor = getColorFromStatus(activity.code);
-        const backgroundColor = `$${statusColor}-${isDarkMode ? '900' : '600'}`;
-        const borderColor = `$${statusColor}-${isDarkMode ? '600' : '700'}`;
-        const fontColor = `$${statusColor}-100`;
+        // ShipCode: one brand style for every step; the name comes in Thai from stepLabel
+        const backgroundColor = '#fff';
+        const borderColor = BRAND.orange;
+        const fontColor = BRAND.navy;
 
         return (
             <Pressable onPress={() => handleActivitySelect(activity)} style={{ marginBottom: 14 }}>
-                <YStack bg={backgroundColor} borderWidth={1} borderColor={borderColor} px='$3' py='$3' alignItems='center' justifyContent='flex-start' borderRadius='$4'>
+                <YStack bg={backgroundColor} borderWidth={1.5} borderColor={borderColor} px='$3' py='$3' alignItems='center' justifyContent='flex-start' borderRadius={BRAND.radius}>
                     <XStack alignItems='flex-start'>
                         {activityLoading === activity.code && (
                             <YStack mt='$1' mr='$2'>
-                                <SafeSpinner color={theme[fontColor]?.val ?? theme['$textPrimary'].val} />
+                                <SafeSpinner color={BRAND.orange} />
                             </YStack>
                         )}
                         <YStack flex={1} space='$1'>
                             <YStack space='$1'>
-                                <Text fontSize={16} color={fontColor} fontWeight='bold' numberOfLines={1}>
-                                    {activity._resolved_status ?? activity.status}
+                                <Text fontSize={18} color={fontColor} fontWeight='bold' numberOfLines={1}>
+                                    {stepLabel(activity)}
                                 </Text>
-                                <Text color={fontColor}>{activity._resolved_details ?? activity.details}</Text>
+                                {activity._resolved_details ?? activity.details ? <Text color={BRAND.textSecondary}>{tr(activity._resolved_details ?? activity.details)}</Text> : null}
                             </YStack>
 
                             {activity.require_pod && (
@@ -116,7 +118,7 @@ const OrderActivitySelect = forwardRef(({ onChange, waypoint, activities = [], s
                     <BottomSheetView style={{ flex: 1, backgroundColor: isDarkMode ? theme.surface.val : theme.background.val }}>
                         <YStack>
                             <XStack alignItems='center' justifyContent='space-between' px='$5' mb='$4'>
-                                <Text fontSize='$6' color='$textPrimary' fontWeight='bold'>{tr("Select activity")}</Text>
+                                <Text fontSize='$6' color='$textPrimary' fontWeight='bold'>{tr("Choose the next step")}</Text>
                             </XStack>
                             {waypoint && (
                                 <YStack px='$3' pt='$4' mb='$4' borderTopWidth={1} borderBottomWidth={1} borderColor='$infoBorder' bg='$info'>
