@@ -99,6 +99,8 @@ function createTabScreens() {
 
                 return {
                     tabBarLabel: tr(config('DRIVER_ORDER_TAB_LABEL', 'Orders')),
+                    // the jobs list has its own header (title, date, search)
+                    headerShown: false,
                     tabBarBadge: allActiveOrders.length || undefined,
                     tabBarBadgeStyle: {
                         marginRight: -5,

@@ -8,8 +8,8 @@ import { ArrowRight, CalendarBlank, CaretLeft, CaretRight, Clock, Package } from
 import { toast } from '@backpackapp-io/react-native-toast';
 import { useAuth } from '../contexts/AuthContext';
 import { useOrderManager } from '../contexts/OrderManagerContext';
-import { buildWeek, orderSummary } from '../utils/home-week';
-import { format, addDays, orderLocalDay } from '../utils/dates';
+import { buildWeek, orderSummary, orderDay, plainOrder } from '../utils/home-week';
+import { format, addDays } from '../utils/dates';
 import { titleize } from '../utils/format';
 import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
@@ -112,7 +112,7 @@ const DriverDashboardScreen = () => {
     const vehicle = driver?.getAttribute?.('vehicle.plate_number') ?? driver?.getAttribute?.('vehicle_name') ?? driver?.getAttribute?.('vehicle.name');
 
     const week = useMemo(() => buildWeek(weekAnchor, allActiveOrders), [weekAnchor, allActiveOrders]);
-    const dayOrders = useMemo(() => (allActiveOrders ?? []).filter((order) => orderLocalDay(order) === selectedKey), [allActiveOrders, selectedKey]);
+    const dayOrders = useMemo(() => (allActiveOrders ?? []).filter((order) => orderDay(order) === selectedKey), [allActiveOrders, selectedKey]);
 
     const handleToggleOnline = useCallback(async () => {
         try {
@@ -122,7 +122,7 @@ const DriverDashboardScreen = () => {
         }
     }, [isOnline, toggleOnline]);
 
-    const openOrder = (order) => navigation.navigate('DriverTaskTab', { screen: 'Order', params: { order } });
+    const openOrder = (order) => navigation.navigate('DriverTaskTab', { screen: 'Order', params: { order: plainOrder(order) } });
     const moveWeek = (days) => setWeekAnchor((date) => addDays(date, days));
     const listTitle = selectedKey === todayKey ? tr("Today's jobs") : tr('Jobs on {date}', { date: format(new Date(`${selectedKey}T00:00:00`), 'd MMM') });
 

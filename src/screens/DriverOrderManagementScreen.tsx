@@ -1,100 +1,47 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
-import { FlatList, RefreshControl, Platform } from 'react-native';
-import { Text, YStack, XStack, Separator, useTheme } from 'tamagui';
-import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
-import { faInfoCircle } from '@fortawesome/free-solid-svg-icons';
-import { endOfYear, format, startOfYear, subDays } from "../utils/dates";
-import { formatDuration, formatMeters } from '../utils/format';
+import { FlatList, RefreshControl, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Text, Spinner } from 'tamagui';
+import { MagnifyingGlass, QrCode, X } from 'phosphor-react-native';
+import { toast } from '@backpackapp-io/react-native-toast';
+import { format } from '../utils/dates';
 import { useOrderManager } from '../contexts/OrderManagerContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { useAuth } from '../contexts/AuthContext';
-import InsetShadow from 'react-native-inset-shadow';
 import useSocketClusterClient from '../hooks/use-socket-cluster-client';
-import useAppTheme from '../hooks/use-app-theme';
-import CalendarStrip from 'react-native-calendar-strip';
-import moment from 'moment';
-// Bundle moment's Thai locale: the date strip asks moment for 'th' by name, which a Metro bundle can only
-// resolve if the file is imported (else "Requiring unknown module ./locale/th"). Importing a locale makes
-// it moment's global locale, so switch the global back to English; the strip gets its locale via props.
-import 'moment/locale/th';
-moment.locale('en');
-
-const ENGLISH_CALENDAR_LOCALE = { name: 'en', config: {} };
-
-// Thai month/day names for the date strip (moment locale config; years stay C.E.)
-const THAI_CALENDAR_LOCALE = {
-    name: 'th',
-    config: {
-        months: 'มกราคม_กุมภาพันธ์_มีนาคม_เมษายน_พฤษภาคม_มิถุนายน_กรกฎาคม_สิงหาคม_กันยายน_ตุลาคม_พฤศจิกายน_ธันวาคม'.split('_'),
-        monthsShort: 'ม.ค._ก.พ._มี.ค._เม.ย._พ.ค._มิ.ย._ก.ค._ส.ค._ก.ย._ต.ค._พ.ย._ธ.ค.'.split('_'),
-        weekdays: 'อาทิตย์_จันทร์_อังคาร_พุธ_พฤหัสบดี_ศุกร์_เสาร์'.split('_'),
-        weekdaysShort: 'อา._จ._อ._พ._พฤ._ศ._ส.'.split('_'),
-        weekdaysMin: 'อา._จ._อ._พ._พฤ._ศ._ส.'.split('_'),
-    },
-};
-import OrderCard from '../components/OrderCard';
-import PastOrderCard from '../components/PastOrderCard';
-import AdhocOrderCard from '../components/AdhocOrderCard';
-import Spacer from '../components/Spacer';
-import useStorage from '../hooks/use-storage';
-import { tr, isThai } from '../utils/tr';
-
-const isAndroid = Platform.OS === 'android';
-
-const countStops = (orders = []) =>
-    orders.reduce((total, order) => {
-        const { pickup, dropoff, waypoints = [] } = order.getAttribute('payload') || {};
-        const stops = [pickup, dropoff, ...waypoints].filter(Boolean);
-        return total + stops.length;
-    }, 0);
-
-const sumDuration = (orders = []) =>
-    orders.reduce((total, order) => {
-        return total + order.getAttribute('time');
-    }, 0);
-
-const sumDistance = (orders = []) =>
-    orders.reduce((total, order) => {
-        return total + order.getAttribute('distance');
-    }, 0);
+import JobListCard from '../components/JobListCard';
+import { QrCodeScanner } from '../components/QrCodeScanner';
+import { groupJobs, matchesQuery } from '../utils/job-search';
+import { plainOrder } from '../utils/home-week';
+import { BRAND } from '../constants/brand';
+import { tr } from '../utils/tr';
 
 // Upstream had 6000 * n here, i.e. every 30 s / 90 s instead of the minutes the names say
 const REFRESH_NEARBY_ORDERS_MS = 60000 * 5; // 5 mins
 const REFRESH_ORDERS_MS = 60000 * 15; // 15 mins
+
+/**
+ * ShipCode jobs list: search (tracking no., house no., name), scan a parcel to open its job, and tabs for
+ * today / upcoming / history.
+ */
 const DriverOrderManagementScreen = () => {
-    const theme = useTheme();
     const navigation = useNavigation();
-    const calendar = useRef();
+    const insets = useSafeAreaInsets();
     const listenerRef = useRef();
-    const { isDarkMode } = useAppTheme();
     const { driver } = useAuth();
     const {
         allActiveOrders,
-        currentOrders,
-        setCurrentDate,
-        currentDate,
+        allRecentOrders,
         reloadCurrentOrders,
         reloadActiveOrders,
+        reloadRecentOrders,
         isFetchingCurrentOrders,
-        activeOrderMarkedDates,
-        nearbyOrders,
-        isFetchingNearbyOrders,
+        isFetchingRecentOrders,
         reloadNearbyOrders,
-        dismissedOrders,
-        setDimissedOrders,
     } = useOrderManager();
-    // Same array between renders unless the orders changed (a new array each render resets the list)
-    const listData = useMemo(() => [...nearbyOrders, ...currentOrders], [nearbyOrders, currentOrders]);
     const { listen } = useSocketClusterClient();
     const { addNotificationListener, removeNotificationListener } = useNotification();
-    const startingDate = subDays(new Date(currentDate), 2);
-    const datesWhitelist = [new Date(), { start: startOfYear(new Date()), end: endOfYear(new Date()) }];
-    const todayString = format(new Date(currentDate), 'EEEE');
-    const activeCurrentOrders = currentOrders.filter((order) => !['completed', 'created', 'canceled'].includes(order.getAttribute('status')));
-    const stops = countStops(activeCurrentOrders);
-    const distance = sumDistance(activeCurrentOrders);
-    const duration = sumDuration(activeCurrentOrders);
 
     useEffect(() => {
         const handlePushNotification = async (notification, action) => {
@@ -168,164 +115,151 @@ const DriverOrderManagementScreen = () => {
         }, [listen, driver.id])
     );
 
-    const handleAdhocDismissal = useCallback(
-        (order) => {
-            setDimissedOrders((prevDismissedOrders) => [...prevDismissedOrders, order.id]);
+    const [tab, setTab] = useState('today');
+    const [query, setQuery] = useState('');
+    const [isScanning, setIsScanning] = useState(false);
+    const todayKey = format(new Date(), 'yyyy-MM-dd');
+    const groups = useMemo(() => groupJobs(allActiveOrders, allRecentOrders, todayKey), [allActiveOrders, allRecentOrders, todayKey]);
+    const searching = query.trim().length > 0;
+    // While searching, look through every tab so the driver need not know where the job is
+    const listData = useMemo(() => {
+        if (!searching) return groups[tab];
+        return [...groups.today, ...groups.upcoming, ...groups.history].filter((order) => matchesQuery(order, query));
+    }, [groups, tab, query, searching]);
+
+    const openOrder = useCallback((order) => navigation.navigate('Order', { order: plainOrder(order) }), [navigation]);
+
+    const selectTab = (key) => {
+        setTab(key);
+        if (key === 'history') reloadRecentOrders();
+    };
+
+    const handleScan = useCallback(
+        (code) => {
+            const value = String(code?.value ?? code ?? '').trim();
+            setIsScanning(false);
+            if (!value) return;
+            setQuery(value);
+            const matches = [...groups.today, ...groups.upcoming, ...groups.history].filter((order) => matchesQuery(order, value));
+            if (matches.length === 1) openOrder(matches[0]);
+            else if (!matches.length) toast.error(tr('No job matches the scanned code {code}', { code: value }));
         },
-        [setDimissedOrders]
+        [groups, openOrder]
     );
 
-    const handleAdhocAccept = useCallback(() => {
-        reloadNearbyOrders();
-        reloadCurrentOrders();
-    }, [reloadNearbyOrders, reloadCurrentOrders]);
+    const refreshing = tab === 'history' && !searching ? isFetchingRecentOrders : isFetchingCurrentOrders;
+    const onRefresh = tab === 'history' && !searching ? () => reloadRecentOrders() : () => reloadActiveOrders();
+    const tabs = [
+        ['today', tr('Today ({n})', { n: groups.today.length })],
+        ['upcoming', tr('Upcoming ({n})', { n: groups.upcoming.length })],
+        ['history', tr('History')],
+    ];
 
-    const renderOrder = ({ item: order }) => {
-        const isAdhocOrder = order.getAttribute('adhoc') === true && order.getAttribute('driver_assigned') === null;
-        if (isAdhocOrder) {
-            if (dismissedOrders.includes(order.id)) return;
-            return (
-                <YStack px='$2' py='$4'>
-                    <AdhocOrderCard
-                        order={order}
-                        onPress={() => navigation.navigate('OrderModal', { order: order.serialize() })}
-                        onDismiss={handleAdhocDismissal}
-                        onAccept={handleAdhocAccept}
-                    />
-                </YStack>
-            );
-        }
-
-        return (
-            <YStack px='$2' py='$4'>
-                <OrderCard order={order} onPress={() => navigation.navigate('Order', { order: order.serialize() })} />
-            </YStack>
-        );
-    };
-
-    const ActiveOrders = () => {
-        if (!allActiveOrders.length) return;
-
-        return (
-            <YStack>
-                <YStack px='$1'>
-                    <Text color='$textPrimary' fontSize={18} fontWeight='bold'>{tr("Active Orders:")} {allActiveOrders.length}
-                    </Text>
-                </YStack>
-                <YStack>
-                    <FlatList
-                        data={allActiveOrders}
-                        keyExtractor={(order) => order.id.toString()}
-                        renderItem={({ item: order }) => (
-                            <YStack py='$3'>
-                                <PastOrderCard order={order} onPress={() => navigation.navigate('Order', { order: order.serialize() })} />
-                            </YStack>
-                        )}
-                        showsVerticalScrollIndicator={false}
-                        showsHorizontalScrollIndicator={false}
-                        ItemSeparatorComponent={() => <Separator borderBottomWidth={1} borderColor='$borderColorWithShadow' />}
-                    />
-                </YStack>
-            </YStack>
-        );
-    };
-
-    const NoOrders = () => {
-        return (
-            <YStack py='$5' px='$3' space='$6' flex={1} height='100%'>
-                <YStack alignItems='center'>
-                    <XStack alignItems='center' bg='$info' borderWidth={1} borderColor='$infoBorder' space='$2' px='$3' py='$2' borderRadius='$5' width='100%' flexWrap='wrap'>
-                        <FontAwesomeIcon icon={faInfoCircle} color={theme['$infoText'].val} />
-                        <Text color='$infoText' fontSize={16}>{tr("No current orders for")} {format(new Date(currentDate), 'yyyy-MM-dd')}
-                        </Text>
-                    </XStack>
-                </YStack>
-                <ActiveOrders />
-            </YStack>
-        );
-    };
+    const Empty = () => (
+        <View style={styles.empty}>
+            {refreshing ? <Spinner color={BRAND.orange} /> : null}
+            <Text color={BRAND.textSecondary} textAlign='center'>
+                {refreshing ? tr('Loading jobs...') : searching ? tr('No job matches "{q}"', { q: query.trim() }) : tab === 'history' ? tr('No finished jobs yet.') : tr('No jobs here. Pull down to refresh.')}
+            </Text>
+        </View>
+    );
 
     return (
-        <YStack flex={1} bg='$surface'>
-            <YStack
-                bg='$background'
-                pb='$2'
-                elevation={10}
-                style={{
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 6 },
-                    shadowOpacity: 0.4,
-                    shadowRadius: 12,
-                }}
-                borderBottomWidth={1}
-                borderColor={isDarkMode ? 'transparent' : '$borderColorWithShadow'}
-            >
-                <CalendarStrip
-                    locale={isThai() ? THAI_CALENDAR_LOCALE : ENGLISH_CALENDAR_LOCALE}
-                    scrollable
-                    ref={calendar}
-                    datesWhitelist={datesWhitelist}
-                    style={{ height: 100, paddingTop: 10, paddingBottom: 15 }}
-                    calendarColor={'transparent'}
-                    calendarHeaderStyle={{ color: isDarkMode ? theme['$gray-300'].val : theme['$gray-600'].val, fontSize: 14 }}
-                    calendarHeaderContainerStyle={{ marginBottom: 20 }}
-                    dateNumberStyle={{ color: theme['$gray-500'].val, fontSize: 12 }}
-                    dateNameStyle={{ color: theme['$gray-500'].val, fontSize: 12 }}
-                    dayContainerStyle={{ padding: 0, height: isAndroid ? 55 : 60 }}
-                    highlightDateNameStyle={{ color: theme['$gray-100'].val, fontSize: 12 }}
-                    highlightDateNumberStyle={{ color: theme['$gray-100'].val, fontSize: 12 }}
-                    highlightDateContainerStyle={{ backgroundColor: theme['$blue-500'].val, borderRadius: 6 }}
-                    iconContainer={{ flex: 0.1 }}
-                    numDaysInWeek={5}
-                    markedDates={activeOrderMarkedDates}
-                    startingDate={startingDate}
-                    selectedDate={new Date(currentDate)}
-                    onDateSelected={(selectedDate) => setCurrentDate(format(new Date(selectedDate), 'yyyy-MM-dd HH:mm:ssXXX'))}
-                    iconLeft={require('../../assets/nv-arrow-left.png')}
-                    iconRight={require('../../assets/nv-arrow-right.png')}
-                />
-            </YStack>
-            <YStack bg='$surface' px='$3' py='$4' borderBottomWidth={1} borderTopWidth={0} borderColor={isDarkMode ? '$borderColor' : '$borderColorWithShadow'}>
-                <Text color='$textPrimary' fontSize='$8' fontWeight='bold' mb='$1'>
-                    {tr('{day} orders', { day: todayString })}
+        <View style={{ flex: 1, backgroundColor: BRAND.background }}>
+            <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+                <Text color={BRAND.navy} fontSize={22} fontWeight='700' flex={1}>
+                    {tr('Jobs')}
                 </Text>
-                <XStack space='$2' alignItems='center'>
-                    <Text color='$textSecondary' fontSize='$5'>
-                        {tr(currentOrders.length === 1 ? '{n} order' : '{n} orders', { n: currentOrders.length })}
-                    </Text>
-                    <Text color='$textSecondary' fontSize='$5'>
-                        •
-                    </Text>
-                    <Text color='$textSecondary' fontSize='$5'>
-                        {tr(stops === 1 ? '{n} stop left' : '{n} stops left', { n: stops })}
-                    </Text>
-                    <Text color='$textSecondary' fontSize='$5'>
-                        •
-                    </Text>
-                    <Text color='$textSecondary' fontSize='$5'>
-                        {formatDuration(duration)}
-                    </Text>
-                    <Text color='$textSecondary' fontSize='$5'>
-                        •
-                    </Text>
-                    <Text color='$textSecondary' fontSize='$5'>
-                        {formatMeters(distance)}
-                    </Text>
-                </XStack>
-            </YStack>
+                <Text color={BRAND.textSecondary} fontSize={14}>
+                    {format(new Date(), 'EEEE d MMM yyyy')}
+                </Text>
+            </View>
+            <View style={styles.searchRow}>
+                <View style={styles.searchBox}>
+                    <MagnifyingGlass size={20} color={BRAND.textSecondary} />
+                    <TextInput
+                        value={query}
+                        onChangeText={setQuery}
+                        placeholder={tr('Search tracking no., house no., name')}
+                        placeholderTextColor='#8A94A3'
+                        returnKeyType='search'
+                        autoCorrect={false}
+                        style={styles.searchInput}
+                        accessibilityLabel={tr('Search jobs')}
+                        testID='job-search'
+                    />
+                    {searching ? (
+                        <Pressable onPress={() => setQuery('')} accessibilityRole='button' accessibilityLabel={tr('Clear search')} style={styles.clear}>
+                            <X size={18} color={BRAND.textSecondary} />
+                        </Pressable>
+                    ) : null}
+                </View>
+                <Pressable onPress={() => setIsScanning(true)} style={styles.scanButton} accessibilityRole='button' accessibilityLabel={tr('Scan a parcel to find its job')}>
+                    <QrCode size={24} color={BRAND.orangeText} />
+                </Pressable>
+            </View>
+            {!searching ? (
+                <View style={styles.segment}>
+                    {tabs.map(([key, label], index) => (
+                        <Pressable
+                            key={key}
+                            onPress={() => selectTab(key)}
+                            style={[styles.segmentItem, index > 0 ? styles.segmentDivider : null, tab === key ? styles.segmentActive : null]}
+                            accessibilityRole='tab'
+                            accessibilityState={{ selected: tab === key }}
+                            testID={`tab-${key}`}
+                        >
+                            <Text color={tab === key ? '#fff' : BRAND.navy} fontSize={15} fontWeight={tab === key ? '600' : '400'}>
+                                {label}
+                            </Text>
+                        </Pressable>
+                    ))}
+                </View>
+            ) : (
+                <Text color={BRAND.textSecondary} fontSize={14} px={20} pt={12}>
+                    {tr('{n} jobs found', { n: listData.length })}
+                </Text>
+            )}
             <FlatList
                 data={listData}
-                keyExtractor={(order, index) => order.id.toString() + '_' + index}
-                renderItem={renderOrder}
-                refreshControl={<RefreshControl refreshing={isFetchingCurrentOrders} onRefresh={reloadCurrentOrders} tintColor={theme['$blue-500'].val} />}
-                showsVerticalScrollIndicator={false}
-                showsHorizontalScrollIndicator={false}
-                ItemSeparatorComponent={() => <Separator borderBottomWidth={1} borderColor='$borderColorWithShadow' />}
-                ListFooterComponent={<Spacer height={200} />}
-                ListEmptyComponent={<NoOrders />}
+                keyExtractor={(order, index) => `${order.id}_${index}`}
+                renderItem={({ item }) => <JobListCard order={item} onPress={() => openOrder(item)} />}
+                contentContainerStyle={{ padding: 16, paddingTop: 12, gap: 10, flexGrow: 1 }}
+                keyboardShouldPersistTaps='handled'
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[BRAND.orange]} tintColor={BRAND.orange} />}
+                ListEmptyComponent={<Empty />}
             />
-        </YStack>
+            <Modal visible={isScanning} animationType='slide' onRequestClose={() => setIsScanning(false)}>
+                <View style={{ flex: 1, backgroundColor: '#111827' }}>
+                    {isScanning ? <QrCodeScanner onScan={handleScan} /> : null}
+                    <View style={[styles.scanHeader, { paddingTop: insets.top + 8 }]}>
+                        <Pressable onPress={() => setIsScanning(false)} style={styles.scanClose} accessibilityRole='button' accessibilityLabel={tr('Close')}>
+                            <X size={24} color='#fff' />
+                        </Pressable>
+                        <Text color='#fff' fontSize={18} fontWeight='700'>
+                            {tr('Scan a parcel to find its job')}
+                        </Text>
+                    </View>
+                </View>
+            </Modal>
+        </View>
     );
 };
+
+const styles = StyleSheet.create({
+    header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: BRAND.border },
+    searchRow: { flexDirection: 'row', gap: 8, marginHorizontal: 16, marginTop: 12 },
+    searchBox: { flex: 1, height: 48, borderWidth: 1, borderColor: BRAND.border, borderRadius: BRAND.radius, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12 },
+    searchInput: { flex: 1, height: '100%', fontFamily: 'Anuphan', fontSize: 15, color: BRAND.navy },
+    clear: { width: 44, height: '100%', alignItems: 'center', justifyContent: 'center' },
+    scanButton: { width: 48, height: 48, borderRadius: BRAND.radius, borderWidth: 1, borderColor: BRAND.border, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+    segment: { flexDirection: 'row', marginHorizontal: 16, marginTop: 12, borderWidth: 1, borderColor: BRAND.border, borderRadius: BRAND.radius, overflow: 'hidden', backgroundColor: '#fff' },
+    segmentItem: { flex: 1, height: 42, alignItems: 'center', justifyContent: 'center' },
+    segmentDivider: { borderLeftWidth: 1, borderLeftColor: BRAND.border },
+    segmentActive: { backgroundColor: BRAND.navy },
+    empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 40, paddingHorizontal: 24 },
+    scanHeader: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 8, backgroundColor: 'rgba(17,24,39,0.6)' },
+    scanClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+});
 
 export default DriverOrderManagementScreen;

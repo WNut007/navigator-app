@@ -102,3 +102,12 @@ describe('LoginScreen', () => {
         expect(root.findByProps({ testID: 'login-error' }).props.children).toBe('รหัสผ่านไม่ถูกต้อง');
     });
 });
+
+describe('home helpers with SDK orders', () => {
+    it('reads SDK Order models the same as plain JSON', () => {
+        const json = { id: 'order_9', status: 'started', scheduled_at: new Date(2026, 11, 6, 9).toISOString(), payload: { pickup: { name: 'A' }, dropoff: { name: 'B' } } };
+        const model = { id: 'order_9', status: 'started', serialize: () => json };
+        expect(buildWeek(new Date(2026, 11, 6), [model])[6].count).toBe(1);
+        expect(orderSummary(model)).toMatchObject({ place: 'A', goingTo: 'pickup' });
+    });
+});

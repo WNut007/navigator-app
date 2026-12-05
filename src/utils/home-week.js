@@ -1,5 +1,15 @@
 import { startOfWeek, addDays, format, orderLocalDay } from './dates';
 
+/** The order's attributes as plain JSON: the order manager hands out SDK Order models, tests plain objects. */
+export function plainOrder(order) {
+    return typeof order?.serialize === 'function' ? order.serialize() : order;
+}
+
+/** The local day ("yyyy-MM-dd") of an SDK order or plain order JSON. */
+export function orderDay(order) {
+    return orderLocalDay(plainOrder(order));
+}
+
 /**
  * ShipCode home: the Monday–Sunday week around `anchor`, each day with its key ("yyyy-MM-dd"), short
  * weekday name, day number and how many active orders fall on it (phone's local date).
@@ -7,7 +17,7 @@ import { startOfWeek, addDays, format, orderLocalDay } from './dates';
 export function buildWeek(anchor, orders = []) {
     const counts = {};
     for (const order of orders ?? []) {
-        const day = orderLocalDay(order);
+        const day = orderDay(order);
         if (day) counts[day] = (counts[day] ?? 0) + 1;
     }
     const monday = startOfWeek(anchor, { weekStartsOn: 1 });
@@ -26,7 +36,8 @@ const place = (value) => {
 /**
  * What the driver needs on a home card: where to go next. Before pickup the pickup place, after it the drop-off.
  */
-export function orderSummary(order) {
+export function orderSummary(input) {
+    const order = plainOrder(input);
     const payload = order?.payload ?? {};
     const status = order?.status ?? '';
     const pickedUp = ['enroute', 'driver_enroute', 'arrived', 'picked_up', 'in_transit'].includes(status);
