@@ -66,6 +66,9 @@ jobs:
                   echo "APP_IDENTIFIER=com.shipcode.tms.driver" >> .env
                   echo "APP_LINK_PREFIX=flbnavigator" >> .env
                   echo "DEFAULT_COORDINATES=13.7563,100.5018" >> .env
+                  # ShipCode: API server address baked into the build (repo variable, not a secret);
+                  # empty = set it on the phone with an instance link
+                  echo "FLEETBASE_HOST=${{ vars.FLEETBASE_HOST }}" >> .env
                   echo "GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}" >> .env
                   echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> .env
                   echo "GOOGLE_IOS_CLIENT_ID=${{ secrets.GOOGLE_IOS_CLIENT_ID }}" >> .env
@@ -120,6 +123,9 @@ jobs:
                   echo "APP_IDENTIFIER=com.shipcode.tms.driver" >> .env
                   echo "APP_LINK_PREFIX=flbnavigator" >> .env
                   echo "DEFAULT_COORDINATES=13.7563,100.5018" >> .env
+                  # ShipCode: API server address baked into the build (repo variable, not a secret);
+                  # empty = set it on the phone with an instance link
+                  echo "FLEETBASE_HOST=${{ vars.FLEETBASE_HOST }}" >> .env
                   echo "GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}" >> .env
                   echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> .env
                   echo "GOOGLE_IOS_CLIENT_ID=${{ secrets.GOOGLE_IOS_CLIENT_ID }}" >> .env
@@ -262,6 +268,9 @@ jobs:
                   echo "APP_IDENTIFIER=com.shipcode.tms.driver" >> .env
                   echo "APP_LINK_PREFIX=flbnavigator" >> .env
                   echo "DEFAULT_COORDINATES=13.7563,100.5018" >> .env
+                  # ShipCode: API server address baked into the build (repo variable, not a secret);
+                  # empty = set it on the phone with an instance link
+                  echo "FLEETBASE_HOST=${{ vars.FLEETBASE_HOST }}" >> .env
                   echo "GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}" >> .env
                   echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> .env
                   echo "GOOGLE_IOS_CLIENT_ID=${{ secrets.GOOGLE_IOS_CLIENT_ID }}" >> .env
