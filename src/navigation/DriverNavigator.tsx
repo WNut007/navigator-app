@@ -53,6 +53,8 @@ import HeaderButton from '../components/HeaderButton';
 import Badge from '../components/Badge';
 import DeviceInfo from 'react-native-device-info';
 import { tr } from '../utils/tr';
+import { House, ClipboardText, User, Flag, ChatCircleText } from 'phosphor-react-native';
+import { BRAND } from '../constants/brand';
 
 const isAndroid = Platform.OS === 'android';
 const importedIconsMap = {
@@ -79,13 +81,15 @@ function getTabConfig(name, key, defaultValue = null) {
 }
 
 function createTabScreens() {
-    const tabs = toArray(navigatorConfig('driverNavigator.tabs', 'DriverDashboardTab,DriverTaskTab,DriverReportTab,DriverChatTab,DriverAccountTab'));
+    const tabs = toArray(navigatorConfig('driverNavigator.tabs', 'DriverDashboardTab,DriverTaskTab,DriverAccountTab'));
     const screens = {
         DriverDashboardTab: {
             screen: DriverDashboardTab,
             // a function, so the label is translated at render time (an object is built once at startup)
             options: () => ({
-                tabBarLabel: tr(config('DRIVER_DASHBOARD_TAB_LABEL', 'Dash')),
+                tabBarLabel: tr(config('DRIVER_DASHBOARD_TAB_LABEL', 'Home')),
+                // the home screen has its own greeting header
+                headerShown: false,
             }),
         },
         DriverTaskTab: {
@@ -95,10 +99,13 @@ function createTabScreens() {
 
                 return {
                     tabBarLabel: tr(config('DRIVER_ORDER_TAB_LABEL', 'Orders')),
-                    tabBarBadge: allActiveOrders.length,
+                    tabBarBadge: allActiveOrders.length || undefined,
                     tabBarBadgeStyle: {
                         marginRight: -5,
-                        opacity: allActiveOrders.length ? 1 : 0.5,
+                        backgroundColor: BRAND.orange,
+                        color: '#fff',
+                        fontFamily: 'Anuphan',
+                        fontWeight: '700',
                     },
                 };
             },
@@ -539,8 +546,8 @@ const DriverNavigator = createBottomTabNavigator({
                                 {
                                     width: '100%',
                                     height: '100%',
-                                    backgroundColor: isDarkMode ? theme.background.val : theme['$gray-100'].val,
-                                    borderColor: theme.borderColor.val,
+                                    backgroundColor: isDarkMode ? theme.background.val : '#FFFFFF',
+                                    borderColor: isDarkMode ? theme.borderColor.val : BRAND.border,
                                     borderTopWidth: 1,
                                     borderWidth: 0,
                                 },
@@ -554,8 +561,8 @@ const DriverNavigator = createBottomTabNavigator({
                     </View>
                 );
             },
-            tabBarInactiveTintColor: blurredColor,
-            tabBarActiveTintColor: theme.primary.val,
+            tabBarInactiveTintColor: BRAND.textSecondary,
+            tabBarActiveTintColor: BRAND.orangeText,
             tabBarStyle: {
                 backgroundColor: theme.background.val,
                 borderTopWidth: isAndroid ? 0 : 1,
@@ -564,16 +571,15 @@ const DriverNavigator = createBottomTabNavigator({
                 elevation: 0,
             },
             tabBarIcon: ({ focused }) => {
-                const icon = getDefaultTabIcon(route.name);
+                const Icon = { DriverDashboardTab: House, DriverTaskTab: ClipboardText, DriverReportTab: Flag, DriverChatTab: ChatCircleText, DriverAccountTab: User }[route.name] ?? House;
 
-                return <FontAwesomeIcon icon={icon} size={isAndroid ? 18 : 20} color={focused ? focusedColor : blurredColor} />;
+                return <Icon size={24} color={focused ? BRAND.orangeText : BRAND.textSecondary} weight={focused ? 'fill' : 'regular'} />;
             },
-            tabBarLabelStyle: ({ focused }) => {
-                return {
-                    marginTop: isAndroid ? 4 : 15,
-                    fontSize: isAndroid ? 13 : 15,
-                    fontWeight: focued ? 600 : 300,
-                };
+            tabBarLabelStyle: {
+                marginTop: isAndroid ? 2 : 6,
+                fontSize: 12,
+                fontFamily: 'Anuphan',
+                fontWeight: '600',
             },
         };
     },

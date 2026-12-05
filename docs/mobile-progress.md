@@ -9,6 +9,7 @@
 - 2026-12-05: CI bakes the API address from the `FLEETBASE_HOST` repo variable (not a secret). Setup warning gets a "Server settings" button; the settings screen asks only for the server address, tests `GET /driver/v1/me` inline and returns to login on save (API key field removed). Tests: `__tests__/InstanceLinkScreen-test.js`, `__tests__/ServerCheck-test.js`.
 - 2026-12-05: First CI APK running on Nut's phone against the home API (http://192.168.1.163:8000).
 - 2026-12-05: Every API call gives up after 30 s (proof uploads 2 min) with a Thai "try again" message instead of spinning forever; "Start" only posts the `started` step, returns the order if it is already started, and says so if the order is not dispatched yet. Test: `__tests__/SessionExpiry-test.js`.
+- 2026-12-06: Redesign round 1 (mockup confirmed by Nut: https://claude.ai/artifact/YbBdZcZEC5ytazs31XpGAi) — login A (navy hero with the ShipCode mark, one screen for phone + password, Thai numbers typed as "080…" sent as +66…, errors shown under the form), home "glass" (greeting, orange driver card with photo and online switch, week strip with job dots, the selected day's jobs), bottom tabs Home / Jobs / Account with Phosphor icons (Reports and Chat hidden until their APIs exist). Font stays Anuphan (same as the console). Tests: `__tests__/HomeAndLogin-test.js`.
 - 2026-12-06 device test (Nut): login, job list, Start (took ~1 min: server slow), status steps, signature screen and QR POD on order c (scanner opens, order completes) all work.
 
 ## Device test data (console side, 2026-12-06)
@@ -16,8 +17,13 @@
 - Active orders: a `order_kwxtzup7up` (signature POD), b `order_s8ao9bx8yo` (photo POD), c `order_apbgilfl2l` (QR POD, code `DSV8669558519TH`), d `order_gywyr1znw3` (06:00 on 2026-12-07, calendar-day check). History: `order_vgdcu0j1zz`.
 - Orders a–c can be completed once; ask the console session for a fresh set to re-test.
 
-## Next (proposed)
-1. Hide Reports/Chat tabs and SMS/create-account screens (mockup: tab bar).
+## Next (redesign, mockup confirmed)
+- Round 2: jobs list with search (tracking no., house no., name) and scan-to-find.
+- Round 3: job screen (map + bottom sheet), slide-to-confirm, steps in Thai, hand-off to Google Maps.
+- Round 4: signature (Nut asked: allow rotating to landscape — mockup first), QR scan, done screen, account (reports move here), Thai text pass.
+
+## Next (earlier list)
+1. Unregister SMS/create-account screens.
 2. Order history screen (mockup first).
 3. Inline retry on the job detail instead of toast only (mockup first).
 4. POD polish: EXIF rotation, signature trim, scanner header (mockup first).
