@@ -5,6 +5,7 @@ import { EventRegister } from 'react-native-event-listeners';
 import { storage } from '../hooks/use-storage';
 import { consumeAsyncIterator } from '../utils';
 import { useConfig } from './ConfigContext';
+import { notifySessionExpired } from '../utils/session-events';
 
 const SocketClusterContext = createContext(null);
 
@@ -78,6 +79,11 @@ export const SocketClusterProvider = ({ children }) => {
                     headers: { Authorization: `Bearer ${sessionToken}`, Accept: 'application/json', 'User-Agent': 'shipcode-driver-app' },
                 });
                 if (!response.ok) {
+                    if (response.status === 401) {
+                        // The driver's token is no longer accepted: AuthContext signs out
+                        notifySessionExpired('socket');
+                        return;
+                    }
                     if (response.status === 404) {
                         // Socket auth is off on this server: subscribe without waiting for auth
                         authModeRef.current = 'anonymous';

@@ -16,7 +16,7 @@ Status legend: **OK** = wired to `/driver/v1` and expected to work · **Partial*
 | SMS login / verify / create account | `PhoneLoginVerifyScreen.tsx`, `CreateAccountScreen.tsx`, `CreateAccountVerifyScreen.tsx` | Stub | Adapter throws `FeatureNotAvailableError`. Still registered in `AuthStack`; `PhoneLoginScreen` still links to `CreateAccount`. |
 | Apple / Google sign-in | `hooks/use-oauth.ts`, `components/Buttons.tsx` | Unused | Buttons not rendered; `use-oauth` posts `customers/login-with-google` (storefront, irrelevant). |
 | Logout | `AuthContext.logout` | OK | Goes offline, `POST auth/logout`, clears token. |
-| Session expiry | — | **Missing** | No 401 handling anywhere: after the 30-day token expires / driver deactivated the app stays "signed in" and every call fails. |
+| Session expiry | `utils/session-events.js`, adapter, `LocationContext` (`onHttp`), socket sign-in, `AuthContext` | OK (fixed 2026-12-05) | Any 401 from `/driver/v1` (API, background GPS uploader, socket token) signs the driver out on this phone with a Thai message. Login/logout 401s are ignored. |
 | Job list (Orders tab) | `screens/DriverOrderManagementScreen.tsx`, `contexts/OrderManagerContext.tsx`, `components/OrderCard.tsx`, `PastOrderCard.tsx` | Partial | Calendar strip + "orders of the day" (adapter fetches `scope=active` and filters by `scheduled_at` date) + "Active orders" list. Refreshes every 15 min. Nearby/ad-hoc orders disabled. See leftover "orders fetched 4×". Dates use `MMM dd` English format, not Thai. |
 | Order history | — | **Missing** | `navigation/stacks/OrderStack.tsx` imports `screens/OrderHistoryScreen` which **does not exist** (file is dead code, not imported, but breaks type-check). `fetchRecentOrders` (→ `scope=history`) exists but no screen shows it. |
 | Job detail | `screens/OrderScreen.tsx` (708 lines) | Partial | `GET orders/{id}` via SDK `Order`. Map, waypoints, customer, payload entities, documents, comments. Sub-sections calling `orders/{id}/tracker`, `/eta`, `/comments`, `/proofs` get `[]` from the adapter (not in contract). Many hard-coded English strings (`Updating Activity: …`, `Order status updated to: …`). |
@@ -72,11 +72,11 @@ The live request path is clean: every app call goes through `DriverAppAdapter` �
 
 | File | What |
 |---|---|
-| `src/contexts/ConfigContext.tsx` | Still resolves/stores `FLEETBASE_KEY` (instance link + env). |
-| `src/hooks/use-fleetbase.ts` | Reads `FLEETBASE_KEY` (unused variable). |
-| `src/screens/InstanceLinkScreen.tsx`, `src/components/InstanceLinkHandler.tsx` | UI and deep link still set `FLEETBASE_KEY`. |
-| `.env.example`, `.github/workflows/react-native-ci.yml` (lines ~22, 70, 125, 268) | `FLEETBASE_KEY` still written into `.env` from a GitHub Secret at build time → baked into the APK by `react-native-config` even though no code sends it. Should be removed. |
-| `src/contexts/AuthContext.tsx` | Old SDK paths still present: `fleetbase.drivers.login` (SMS), `verifyCode`, `requestCreationCode`, `drivers.create`, `switch-organization`. Adapter blocks them, but they are dead code. **Line 344 logs `driver.token` with `console.log`** (security rule). |
+| `src/contexts/ConfigContext.tsx` | **Fixed 2026-12-05:** no longer stores or resolves `FLEETBASE_KEY`; a key saved by an older build is deleted on start. |
+| `src/hooks/use-fleetbase.ts` | **Fixed 2026-12-05.** |
+| `src/screens/InstanceLinkScreen.tsx`, `src/components/InstanceLinkHandler.tsx` | The key is now ignored (never stored), but the screen still shows a key field — removing it is a UI change, waiting for Nut. |
+| `.env.example`, `.github/workflows/react-native-ci.yml` | **Fixed 2026-12-05:** no longer written into `.env`, so it is no longer baked into the APK. The `FLEETBASE_KEY` GitHub Secret can be deleted (it is unused now). |
+| `src/contexts/AuthContext.tsx` | Old SDK paths still present: `fleetbase.drivers.login` (SMS), `verifyCode`, `requestCreationCode`, `drivers.create`, `switch-organization`. Adapter blocks them, but they are dead code. Token `console.log` removed 2026-12-05 (also the GPS "is ready" log that printed the upload headers with the token, and the push device token log). |
 | `src/hooks/use-oauth.ts` | `customers/login-with-google` (storefront). |
 | `src/hooks/use-fleetbase-data.ts`, `src/utils/location.js`, `src/utils/index.js` | Import `@fleetbase/storefront`; `use-fleetbase-data` depends on an undefined `storefront` variable. |
 | `src/legacy/**` (≈70 files) and top-level `legacy/` | Old upstream app (`/v1`, `FLEETBASE_KEY`, `drivers/login`). Not imported anywhere — dead code, safe to delete. |

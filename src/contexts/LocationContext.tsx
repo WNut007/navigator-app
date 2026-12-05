@@ -9,6 +9,7 @@ import { useAuth } from './AuthContext';
 import useStorage from '../hooks/use-storage';
 import useFleetbase from '../hooks/use-fleetbase';
 import { tr } from '../utils/tr';
+import { notifySessionExpired } from '../utils/session-events';
 
 const LocationContext = createContext({
     location: null,
@@ -193,7 +194,8 @@ export const LocationProvider = ({ children }) => {
                 ...getHttpConfig(),
             },
             (state) => {
-                console.log('[BackgroundGeolocation] is ready:', state);
+                // not the whole state: it holds the upload headers (the driver's token)
+                console.log('[BackgroundGeolocation] is ready, enabled:', state?.enabled);
                 if (isActive) {
                     startTracking();
                 }
@@ -205,6 +207,16 @@ export const LocationProvider = ({ children }) => {
 
         // Subscribe to motion and activity events.
         subscriptions.push(BackgroundGeolocation.onMotionChange(onMotionChange));
+        // ShipCode: the native uploader posts with the driver's token; 401 = the session has ended
+        if (typeof BackgroundGeolocation.onHttp === 'function') {
+            subscriptions.push(
+                BackgroundGeolocation.onHttp((response) => {
+                    if (response?.status === 401) {
+                        notifySessionExpired('gps');
+                    }
+                })
+            );
+        }
 
         // Clean up the listener when unmounting.
         return () => {

@@ -9,7 +9,6 @@ const createClient = (authToken, host) => new Fleetbase(authToken || 'driver-app
 
 const useFleetbase = () => {
     const { resolveConnectionConfig } = useConfig();
-    const FLEETBASE_KEY = resolveConnectionConfig('FLEETBASE_KEY');
     const FLEETBASE_HOST = resolveConnectionConfig('FLEETBASE_HOST');
 
     const [error, setError] = useState<Error | null>(null);
@@ -25,7 +24,6 @@ const useFleetbase = () => {
 
     useEffect(() => {
         const FLEETBASE_HOST = resolveConnectionConfig('FLEETBASE_HOST');
-        const FLEETBASE_KEY = resolveConnectionConfig('FLEETBASE_KEY');
 
         try {
             // If authToken is present, initialize a new Fleetbase instance with it,

@@ -2,16 +2,25 @@ import React, { createContext, useState, useContext, useEffect, useMemo, useCall
 import Env from 'react-native-config';
 import Config from '../../navigator.config';
 import { navigatorConfig, config, toBoolean, get } from '../utils';
-import useStorage from '../hooks/use-storage';
+import useStorage, { storage } from '../hooks/use-storage';
 
 const ConfigContext = createContext();
 
 export const ConfigProvider = ({ children }: { children: ReactNode }) => {
     const [instanceLinkedFleetbaseHost, setInstanceLinkedFleetbaseHost] = useStorage('INSTANCE_LINK_FLEETBASE_HOST');
-    const [instanceLinkedFleetbaseKey, setInstanceLinkedFleetbaseKey] = useStorage('INSTANCE_LINK_FLEETBASE_KEY');
     const [instanceLinkedSocketclusterHost, setInstanceLinkedSocketclusterHost] = useStorage('INSTANCE_LINK_SOCKETCLUSTER_HOST');
     const [instanceLinkedSocketclusterPort, setInstanceLinkedSocketclusterPort] = useStorage('INSTANCE_LINK_SOCKETCLUSTER_PORT');
     const [instanceLinkedSocketclusterSecure, setInstanceLinkedSocketclusterSecure] = useStorage('INSTANCE_LINK_SOCKETCLUSTER_SECURE');
+
+    // ShipCode: the driver app uses no company API key (it signs in to /driver/v1 with the driver's own
+    // account). Drop a key saved on this phone by an older build or an old instance link.
+    useEffect(() => {
+        try {
+            storage.removeItem('INSTANCE_LINK_FLEETBASE_KEY');
+        } catch (error) {
+            // nothing stored
+        }
+    }, []);
 
     const setInstanceLinkConfig = useCallback(
         (key, value) => {
@@ -22,7 +31,7 @@ export const ConfigProvider = ({ children }: { children: ReactNode }) => {
                     break;
                 case 'API_KEY':
                 case 'FLEETBASE_KEY':
-                    setInstanceLinkedFleetbaseKey(value);
+                    // not used by the driver app: ignored, never stored
                     break;
                 case 'SC_HOST':
                 case 'SOCKETCLUSTER_HOST':
@@ -38,32 +47,29 @@ export const ConfigProvider = ({ children }: { children: ReactNode }) => {
                     break;
             }
         },
-        [setInstanceLinkedFleetbaseHost, setInstanceLinkedFleetbaseKey, setInstanceLinkedSocketclusterHost, setInstanceLinkedSocketclusterPort, setInstanceLinkedSocketclusterSecure]
+        [setInstanceLinkedFleetbaseHost, setInstanceLinkedSocketclusterHost, setInstanceLinkedSocketclusterPort, setInstanceLinkedSocketclusterSecure]
     );
 
     const getInstanceLinkConfig = useCallback(() => {
         return {
             FLEETBASE_HOST: instanceLinkedFleetbaseHost,
-            FLEETBASE_KEY: instanceLinkedFleetbaseKey,
             SOCKETCLUSTER_HOST: instanceLinkedSocketclusterHost,
             SOCKETCLUSTER_PORT: instanceLinkedSocketclusterPort,
             SOCKETCLUSTER_SECURE: instanceLinkedSocketclusterSecure,
         };
-    }, [instanceLinkedFleetbaseHost, instanceLinkedFleetbaseKey, instanceLinkedSocketclusterHost, instanceLinkedSocketclusterPort, instanceLinkedSocketclusterSecure]);
+    }, [instanceLinkedFleetbaseHost, instanceLinkedSocketclusterHost, instanceLinkedSocketclusterPort, instanceLinkedSocketclusterSecure]);
 
     const clearInstanceLinkConfig = useCallback(() => {
         setInstanceLinkedFleetbaseHost(undefined);
-        setInstanceLinkedFleetbaseKey(undefined);
         setInstanceLinkedSocketclusterHost(undefined);
         setInstanceLinkedSocketclusterPort(undefined);
         setInstanceLinkedSocketclusterSecure(undefined);
-    }, [setInstanceLinkedFleetbaseHost, setInstanceLinkedFleetbaseKey, setInstanceLinkedSocketclusterHost, setInstanceLinkedSocketclusterPort, setInstanceLinkedSocketclusterSecure]);
+    }, [setInstanceLinkedFleetbaseHost, setInstanceLinkedSocketclusterHost, setInstanceLinkedSocketclusterPort, setInstanceLinkedSocketclusterSecure]);
 
     const resolveConnectionConfig = useCallback(
         (key, defaultValue = null) => {
             const fullConfig = {
                 FLEETBASE_HOST: instanceLinkedFleetbaseHost ?? config('FLEETBASE_HOST'),
-                FLEETBASE_KEY: instanceLinkedFleetbaseKey ?? config('FLEETBASE_KEY'),
                 SOCKETCLUSTER_HOST: instanceLinkedSocketclusterHost ?? config('SOCKETCLUSTER_HOST', 'socket.fleetbase.io'),
                 SOCKETCLUSTER_PORT: parseInt(instanceLinkedSocketclusterPort ?? config('SOCKETCLUSTER_PORT', '8000')),
                 SOCKETCLUSTER_SECURE: toBoolean(instanceLinkedSocketclusterSecure ?? config('SOCKETCLUSTER_SECURE', true)),
@@ -72,7 +78,7 @@ export const ConfigProvider = ({ children }: { children: ReactNode }) => {
 
             return get(fullConfig, key, defaultValue);
         },
-        [instanceLinkedFleetbaseHost, instanceLinkedFleetbaseKey, instanceLinkedSocketclusterHost, instanceLinkedSocketclusterPort, instanceLinkedSocketclusterSecure]
+        [instanceLinkedFleetbaseHost, instanceLinkedSocketclusterHost, instanceLinkedSocketclusterPort, instanceLinkedSocketclusterSecure]
     );
 
     const value = useMemo(() => {
@@ -85,7 +91,6 @@ export const ConfigProvider = ({ children }: { children: ReactNode }) => {
             getInstanceLinkConfig,
             resolveConnectionConfig,
             setInstanceLinkedFleetbaseHost,
-            setInstanceLinkedFleetbaseKey,
             setInstanceLinkedSocketclusterHost,
             setInstanceLinkedSocketclusterPort,
             setInstanceLinkedSocketclusterSecure,
@@ -96,7 +101,6 @@ export const ConfigProvider = ({ children }: { children: ReactNode }) => {
         getInstanceLinkConfig,
         resolveConnectionConfig,
         setInstanceLinkedFleetbaseHost,
-        setInstanceLinkedFleetbaseKey,
         setInstanceLinkedSocketclusterHost,
         setInstanceLinkedSocketclusterPort,
         setInstanceLinkedSocketclusterSecure,
@@ -104,7 +108,6 @@ export const ConfigProvider = ({ children }: { children: ReactNode }) => {
         clearInstanceLinkConfig,
         // Instance link config values
         instanceLinkedFleetbaseHost,
-        instanceLinkedFleetbaseKey,
         instanceLinkedSocketclusterHost,
         instanceLinkedSocketclusterPort,
         instanceLinkedSocketclusterSecure,

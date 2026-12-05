@@ -7,6 +7,9 @@ import useStorage, { storage } from '../hooks/use-storage';
 import useFleetbase from '../hooks/use-fleetbase';
 import { useLanguage } from './LanguageContext';
 import { useNotification } from './NotificationContext';
+import { onSessionExpired } from '../utils/session-events';
+import { toast } from '../utils/toast';
+import { tr } from '../utils/tr';
 
 const AuthContext = createContext();
 
@@ -340,8 +343,6 @@ export const AuthProvider = ({ children }) => {
 
             try {
                 const { driver } = await adapter.post(`drivers/${state.driver.id}/switch-organization`, { next: organization.id });
-                console.log('[switchOrganization #driver]', driver);
-                console.log('[switchOrganization #driver.token]', driver.token);
                 createDriverSession(driver);
             } catch (err) {
                 console.warn('Error trying to switch driver organization:', err);
@@ -361,6 +362,23 @@ export const AuthProvider = ({ children }) => {
             console.warn('Error trying fetch drivers current organization:', err);
         }
     }, [state.driver]);
+
+    // ShipCode: the server rejected this driver's token (401: expired after 30 days, driver
+    // deactivated or deleted, token revoked). Sign out on this phone only: there is nothing to revoke.
+    useEffect(() => {
+        return onSessionExpired(() => {
+            // Already signed out (e.g. a request that was still running during logout)
+            if (!storage.getString('_driver_token')) return;
+
+            dispatch({ type: 'LOGOUT', isSigningOut: true });
+            setDriver(null);
+            clearSessionData();
+            toast.error(tr('Your session has ended. Please sign in again.'));
+            later(() => {
+                dispatch({ type: 'LOGOUT', isSigningOut: false });
+            });
+        });
+    }, [setDriver]);
 
     // Logout: Clear session
     const logout = useCallback(() => {

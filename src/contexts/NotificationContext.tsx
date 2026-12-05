@@ -65,7 +65,7 @@ export const NotificationProvider = ({ children }) => {
         // Remote notifications registered successfully
         const registeredListener = Notifications.events().registerRemoteNotificationsRegistered((event) => {
             setDeviceToken(event.deviceToken);
-            console.log('Device registered for remote notifications:', event.deviceToken);
+            console.log('Device registered for remote notifications');
         });
 
         // Failed to register for remote notifications

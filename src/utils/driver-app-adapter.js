@@ -1,6 +1,7 @@
 import { BrowserAdapter } from '@fleetbase/sdk';
 import { storage } from '../hooks/use-storage';
 import { orderLocalDay } from './dates';
+import { notifySessionExpired, isSessionPath } from './session-events';
 
 /**
  * ShipCode: talks to the driver-scoped API (`/driver/v1`) instead of the public `/v1` API.
@@ -88,7 +89,37 @@ export default class DriverAppAdapter extends BrowserAdapter {
             this.headers = rest;
         }
 
-        return super.request(path, method, data, options);
+        return super.request(path, method, data, options).catch((error) => {
+            // The server no longer accepts this token (expired, revoked, driver deactivated)
+            if (error?.status === 401 && token && !isSessionPath(path)) {
+                notifySessionExpired('api');
+            }
+            throw error;
+        });
+    }
+
+    /**
+     * The SDK drops the HTTP status and fails on a non-JSON body (e.g. a 502 page from the proxy).
+     * Keep the server's message (already in the driver's language), and add `status` and `code`.
+     * Called unbound by the SDK (`.then(this.parseJSON)`), so it must not use `this`.
+     */
+    parseJSON(response) {
+        return response
+            .json()
+            .catch(() => null)
+            .then((json) => {
+                if (!response.ok) {
+                    const message = json?.errors?.[0] ?? json?.message ?? (response.status >= 500 ? `Server error (${response.status}). Please try again.` : response.statusText || `Request failed (${response.status}).`);
+                    const error = new Error(message);
+                    error.status = response.status;
+                    error.code = json?.code ?? null;
+                    throw error;
+                }
+                if (json === null) {
+                    throw new Error('Oops! Something went wrong when handling your request.');
+                }
+                return { statusText: response.statusText, status: response.status, ok: response.ok, json };
+            });
     }
 
     send(method, path, data = {}, options = {}) {
