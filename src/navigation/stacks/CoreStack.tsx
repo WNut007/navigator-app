@@ -34,7 +34,7 @@ export const InstanceLink = {
             headerTitle: '',
             presentation: 'modal',
             headerLeft: (props) => (
-                <Text color='$textPrimary' fontSize={20} fontWeight='bold'>{tr("Connection Config")}</Text>
+                <Text color='$textPrimary' fontSize={20} fontWeight='bold'>{tr("Server settings")}</Text>
             ),
             headerRight: (props) => <HeaderButton icon={faTimes} onPress={() => navigation.goBack()} />,
             headerStyle: {

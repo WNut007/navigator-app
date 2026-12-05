@@ -35,7 +35,10 @@ const BootScreen = () => {
             };
 
             const initializeNavigator = async () => {
-                if (!hasFleetbaseConfig()) {
+                if (hasFleetbaseConfig()) {
+                    // back from the server settings with an address: leave the warning
+                    setError(null);
+                } else {
                     // ShipCode: hide the splash here too, otherwise the setup warning stays hidden behind it
                     // when location is already granted (the permission screen is what normally hides it)
                     later(() => BootSplash.hide(), 300);
@@ -63,7 +66,7 @@ const BootScreen = () => {
             };
 
             checkLocationPermission();
-        }, [navigation, isAuthenticated])
+        }, [navigation, isAuthenticated, hasFleetbaseConfig])
     );
 
     if (error) {

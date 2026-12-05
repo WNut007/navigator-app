@@ -1,153 +1,187 @@
 import React, { useState, useCallback } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ScrollView, Alert } from 'react-native';
-import { YStack, Text, Input, Switch, Button } from 'tamagui';
+import { ScrollView, Pressable } from 'react-native';
+import { YStack, XStack, Text, Input, Switch, Button, Spinner } from 'tamagui';
+import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
+import { faRotate, faCircleCheck, faCircleXmark, faChevronRight, faChevronDown } from '@fortawesome/free-solid-svg-icons';
 import { useConfig } from '../contexts/ConfigContext';
-import { toBoolean } from '../utils';
+import { toBoolean, config } from '../utils';
+import { normalizeHost, isValidHost, checkServer } from '../utils/server-check';
 import useAppTheme from '../hooks/use-app-theme';
 import { tr } from '../utils/tr';
 
+// ShipCode design: Driver orange, orange text on white, navy headings, 4px corners
+const ORANGE = '#F26B1D';
+const ORANGE_TEXT = '#B4470A';
+const NAVY = '#0B1F3A';
+const RADIUS = 4;
+
+const resultText = (result) => {
+    if (!result) return null;
+    if (result.ok) return tr('Connected ({seconds} s)', { seconds: (result.ms / 1000).toFixed(1) });
+    switch (result.reason) {
+        case 'not_driver_api':
+            return tr('The server answered, but it has no driver API (/driver/v1). Check the address and port.');
+        case 'http':
+            return tr('The server answered with an error ({status}). Try again later.', { status: result.status });
+        case 'timeout':
+        case 'network':
+        default:
+            return tr('Cannot connect. Check that the phone and the computer are on the same Wi-Fi and that the port is open.');
+    }
+};
+
+/**
+ * ShipCode: server settings. The driver app needs only the API address; it can come with the build
+ * (FLEETBASE_HOST) or be set here. Reached from the setup warning and the plug button on the login screen.
+ */
 const InstanceLinkScreen = () => {
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
     const { isDarkMode } = useAppTheme();
     const { instanceLinkConfig, setInstanceLinkConfig, clearInstanceLinkConfig } = useConfig();
-    const [fleetbaseHost, setFleetbaseHost] = useState(instanceLinkConfig.FLEETBASE_HOST);
-    const [fleetbaseKey, setFleetbaseKey] = useState(instanceLinkConfig.FLEETBASE_KEY);
+    const bakedHost = config('FLEETBASE_HOST', '') || '';
+    const [host, setHost] = useState(instanceLinkConfig.FLEETBASE_HOST || bakedHost);
     const [socketClusterHost, setSocketClusterHost] = useState(instanceLinkConfig.SOCKETCLUSTER_HOST);
     const [socketClusterPort, setSocketClusterPort] = useState(instanceLinkConfig.SOCKETCLUSTER_PORT);
-    const [socketClusterSecure, setSocketClusterSecure] = useState(toBoolean(instanceLinkConfig.SOCKETCLUSTER_SECURE));
+    const [socketClusterSecure, setSocketClusterSecure] = useState(toBoolean(instanceLinkConfig.SOCKETCLUSTER_SECURE ?? true));
+    const [showAdvanced, setShowAdvanced] = useState(false);
+    const [isChecking, setIsChecking] = useState(false);
+    const [checkResult, setCheckResult] = useState(null);
+    const [formError, setFormError] = useState(null);
+
+    const inputProps = {
+        borderWidth: 1,
+        color: '$textPrimary',
+        borderColor: '$borderColor',
+        borderRadius: RADIUS,
+        bg: '$surface',
+        autoCapitalize: 'none',
+        autoComplete: 'off',
+        autoCorrect: false,
+        placeholderTextColor: isDarkMode ? '$gray-700' : '$gray-400',
+    };
+
+    const validate = useCallback(() => {
+        if (!isValidHost(host)) {
+            setFormError(tr('Enter an address like http://192.168.1.163:8000'));
+            return false;
+        }
+        setFormError(null);
+        return true;
+    }, [host]);
+
+    const handleCheck = useCallback(async () => {
+        if (!validate()) return;
+        setIsChecking(true);
+        setCheckResult(null);
+        try {
+            setCheckResult(await checkServer(host));
+        } finally {
+            setIsChecking(false);
+        }
+    }, [host, validate]);
 
     const handleSave = useCallback(() => {
-        setInstanceLinkConfig('FLEETBASE_HOST', fleetbaseHost);
-        setInstanceLinkConfig('FLEETBASE_KEY', fleetbaseKey);
-        setInstanceLinkConfig('SOCKETCLUSTER_HOST', socketClusterHost);
-        setInstanceLinkConfig('SOCKETCLUSTER_PORT', socketClusterPort);
+        if (!validate()) return;
+        setInstanceLinkConfig('FLEETBASE_HOST', normalizeHost(host));
+        setInstanceLinkConfig('SOCKETCLUSTER_HOST', socketClusterHost || undefined);
+        setInstanceLinkConfig('SOCKETCLUSTER_PORT', socketClusterPort || undefined);
         setInstanceLinkConfig('SOCKETCLUSTER_SECURE', socketClusterSecure);
-
-        Alert.alert(tr("Instance connection config saved successfully."));
-    }, [setInstanceLinkConfig, fleetbaseHost, fleetbaseKey, socketClusterHost, socketClusterPort, socketClusterSecure]);
+        // Boot checks the settings again and goes on to the login screen
+        navigation.navigate('Boot');
+    }, [host, socketClusterHost, socketClusterPort, socketClusterSecure, validate, setInstanceLinkConfig, navigation]);
 
     const handleReset = useCallback(() => {
         clearInstanceLinkConfig();
-        setFleetbaseHost(null);
-        setFleetbaseKey(null);
+        setHost(bakedHost);
         setSocketClusterHost(null);
         setSocketClusterPort(null);
-        setSocketClusterSecure(null);
-        Alert.alert(tr("Instance connection config reset successfully."));
-    }, [clearInstanceLinkConfig, setFleetbaseHost, setFleetbaseKey, setSocketClusterHost, setSocketClusterPort, setSocketClusterSecure]);
+        setSocketClusterSecure(true);
+        setCheckResult(null);
+        setFormError(null);
+    }, [clearInstanceLinkConfig, bakedHost]);
 
     return (
-        <YStack flex={1} bg='$background' position='relative'>
-            <ScrollView showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false}>
-                <YStack space='$5' px='$4' py='$4'>
-                    <YStack space='$2'>
-                        <Text color='$textPrimary' fontWeight='bold'>
-                            FLEETBASE HOST
+        <YStack flex={1} bg='$background'>
+            <ScrollView keyboardShouldPersistTaps='handled' showsVerticalScrollIndicator={false}>
+                <YStack gap='$4' px='$4' py='$4' pb={insets.bottom + 24}>
+                    <YStack gap='$2'>
+                        <Text color={isDarkMode ? '$textPrimary' : NAVY} fontWeight='bold'>
+                            {tr('Server address')}
                         </Text>
                         <Input
-                            value={fleetbaseHost}
-                            onChangeText={(text) => setFleetbaseHost(text)}
-                            placeholder={tr("Input host of Fleetbase instance...")}
-                            borderWidth={1}
-                            color='$textPrimary'
-                            borderColor='$borderColor'
-                            borderRadius='$5'
-                            bg='$surface'
-                            autoCapitalize={false}
-                            autoComplete='off'
-                            autoCorrect={false}
-                            placeholderTextColor={isDarkMode ? '$gray-700' : '$gray-400'}
+                            {...inputProps}
+                            value={host}
+                            onChangeText={(text) => {
+                                setHost(text);
+                                setCheckResult(null);
+                            }}
+                            placeholder='http://192.168.1.163:8000'
+                            keyboardType='url'
+                            borderColor={formError ? '$red-500' : '$borderColor'}
                         />
-                    </YStack>
-                    <YStack space='$2'>
-                        <Text color='$textPrimary' fontWeight='bold'>
-                            FLEETBASE KEY
+                        <Text color={formError ? '$red-600' : '$textSecondary'} fontSize={13}>
+                            {formError ?? tr('Example: http://192.168.1.163:8000')}
                         </Text>
-                        <Input
-                            value={fleetbaseKey}
-                            onChangeText={(text) => setFleetbaseKey(text)}
-                            placeholder={tr("Input API Key for Fleetbase instance...")}
-                            borderWidth={1}
-                            color='$textPrimary'
-                            borderColor='$borderColor'
-                            borderRadius='$5'
-                            bg='$surface'
-                            autoCapitalize={false}
-                            autoComplete='off'
-                            autoCorrect={false}
-                            placeholderTextColor={isDarkMode ? '$gray-700' : '$gray-400'}
-                        />
                     </YStack>
-                    <YStack space='$2'>
-                        <Text color='$textPrimary' fontWeight='bold'>
-                            SOCKETCLUSTER HOST
+
+                    <Button size='$4' bg='$background' borderWidth={1} borderColor={ORANGE} borderRadius={RADIUS} onPress={handleCheck} disabled={isChecking}>
+                        <Button.Icon>{isChecking ? <Spinner color={ORANGE_TEXT} /> : <FontAwesomeIcon icon={faRotate} color={ORANGE_TEXT} />}</Button.Icon>
+                        <Button.Text color={ORANGE_TEXT} fontWeight='bold'>
+                            {isChecking ? tr('Checking...') : tr('Test connection')}
+                        </Button.Text>
+                    </Button>
+
+                    {checkResult && (
+                        <XStack gap='$2' alignItems='flex-start' px='$3' py='$2' borderRadius={RADIUS} bg={checkResult.ok ? '$green-100' : '$red-100'}>
+                            <FontAwesomeIcon icon={checkResult.ok ? faCircleCheck : faCircleXmark} color={checkResult.ok ? '#15803d' : '#b91c1c'} style={{ marginTop: 2 }} />
+                            <Text flex={1} color={checkResult.ok ? '$green-800' : '$red-800'}>
+                                {resultText(checkResult)}
+                            </Text>
+                        </XStack>
+                    )}
+
+                    <Pressable onPress={() => setShowAdvanced((value) => !value)}>
+                        <XStack gap='$2' alignItems='center' py='$2'>
+                            <FontAwesomeIcon icon={showAdvanced ? faChevronDown : faChevronRight} size={12} color={isDarkMode ? '#9ca3af' : '#4b5563'} />
+                            <Text color='$textSecondary'>{tr('Advanced (socket)')}</Text>
+                        </XStack>
+                    </Pressable>
+
+                    {showAdvanced && (
+                        <YStack gap='$3'>
+                            <YStack gap='$2'>
+                                <Text color='$textPrimary'>{tr('Socket host')}</Text>
+                                <Input {...inputProps} value={socketClusterHost ?? ''} onChangeText={setSocketClusterHost} placeholder='socket.example.com' />
+                            </YStack>
+                            <YStack gap='$2'>
+                                <Text color='$textPrimary'>{tr('Socket port')}</Text>
+                                <Input {...inputProps} value={socketClusterPort ? String(socketClusterPort) : ''} onChangeText={setSocketClusterPort} placeholder='8000' keyboardType='number-pad' />
+                            </YStack>
+                            <XStack alignItems='center' justifyContent='space-between'>
+                                <Text color='$textPrimary'>{tr('Secure socket (wss)')}</Text>
+                                <Switch checked={socketClusterSecure} onCheckedChange={setSocketClusterSecure} bg={socketClusterSecure ? ORANGE : '$gray-500'}>
+                                    <Switch.Thumb animation='quick' />
+                                </Switch>
+                            </XStack>
+                        </YStack>
+                    )}
+
+                    <Button size='$5' bg={ORANGE} borderRadius={RADIUS} pressStyle={{ opacity: 0.85 }} onPress={handleSave}>
+                        <Button.Text color='$white' fontWeight='bold'>
+                            {tr('Save')}
+                        </Button.Text>
+                    </Button>
+
+                    <Pressable onPress={handleReset}>
+                        <Text textAlign='center' color='$textSecondary' textDecorationLine='underline' py='$2'>
+                            {tr('Reset (use the address that came with the app)')}
                         </Text>
-                        <Input
-                            value={socketClusterHost}
-                            onChangeText={(text) => setSocketClusterHost(text)}
-                            placeholder={tr("Input SocketCluster host for Fleetbase instance...")}
-                            borderWidth={1}
-                            color='$textPrimary'
-                            borderColor='$borderColor'
-                            borderRadius='$5'
-                            bg='$surface'
-                            autoCapitalize={false}
-                            autoComplete='off'
-                            autoCorrect={false}
-                            placeholderTextColor={isDarkMode ? '$gray-700' : '$gray-400'}
-                        />
-                    </YStack>
-                    <YStack space='$2'>
-                        <Text color='$textPrimary' fontWeight='bold'>
-                            SOCKETCLUSTER PORT
-                        </Text>
-                        <Input
-                            value={socketClusterPort}
-                            onChangeText={(text) => setSocketClusterPort(text)}
-                            placeholder={tr("Input SocketCluster port for Fleetbase instance...")}
-                            keyboardType='phone-pad'
-                            borderWidth={1}
-                            color='$textPrimary'
-                            borderColor='$borderColor'
-                            borderRadius='$5'
-                            bg='$surface'
-                            autoCapitalize={false}
-                            autoComplete='off'
-                            autoCorrect={false}
-                            placeholderTextColor={isDarkMode ? '$gray-700' : '$gray-400'}
-                        />
-                    </YStack>
-                    <YStack space='$2'>
-                        <Text color='$textPrimary' fontWeight='bold'>
-                            SOCKETCLUSTER SECURE
-                        </Text>
-                        <Switch
-                            id='socketClusterSecure'
-                            checked={socketClusterSecure}
-                            onCheckedChange={(checked) => setSocketClusterSecure(checked)}
-                            bg={socketClusterSecure ? '$green-600' : '$gray-500'}
-                            borderWidth={1}
-                            borderColor={isDarkMode ? '$gray-700' : '$gray-200'}
-                            placeholderTextColor={isDarkMode ? '$gray-700' : '$gray-400'}
-                        >
-                            <Switch.Thumb animation='quick' />
-                        </Switch>
-                    </YStack>
+                    </Pressable>
                 </YStack>
             </ScrollView>
-            <YStack position='absolute' bottom={0} left={0} right={0} borderTopWidth={1} borderColor='$borderColorWithShadow' padding='$4'>
-                <YStack space='$3' pb={insets.bottom}>
-                    <Button onPress={handleSave} size='$5' bg='$info' borderColor='$infoBorder' borderWidth={1} flex={1}>
-                        <Button.Text color='$infoText' fontWeight='bold' fontSize='$5'>{tr("Save Changes")}</Button.Text>
-                    </Button>
-                    <Button onPress={handleReset} size='$5' bg='$default' borderColor='$defaultBorder' borderWidth={1} flex={1}>
-                        <Button.Text color='$defaultText' fontWeight='bold' fontSize='$5'>{tr("Reset")}</Button.Text>
-                    </Button>
-                </YStack>
-            </YStack>
         </YStack>
     );
 };

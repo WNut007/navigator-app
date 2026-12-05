@@ -1,5 +1,11 @@
 import React from 'react';
 import { SafeAreaView } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import DeviceInfo from 'react-native-device-info';
+import { faGear } from '@fortawesome/free-solid-svg-icons';
+import { Button } from 'tamagui';
+import { config } from '../utils';
+import { tr } from '../utils/tr';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { faExclamationTriangle, faExclamation } from '@fortawesome/free-solid-svg-icons';
 import { Stack, YStack, XStack, Text, useTheme } from 'tamagui';
@@ -12,7 +18,10 @@ import { useConfig } from '../contexts/ConfigContext';
 const SetupWarningScreen = ({ error }: { error?: Error }) => {
     const { t } = useLanguage();
     const theme = useTheme();
+    const navigation = useNavigation();
     const { resolveConnectionConfig } = useConfig();
+    // what the build itself carries (FLEETBASE_HOST in .env): shown to help find a missing address
+    const bakedHost = config('FLEETBASE_HOST', '') || tr('(none)');
     const host = resolveConnectionConfig('FLEETBASE_HOST');
     const hostMissing = !(typeof host === 'string' && host.length > 0);
 
@@ -46,6 +55,17 @@ const SetupWarningScreen = ({ error }: { error?: Error }) => {
                             </Text>
                         </XStack>
                     )}
+                    <Text color='$gray-600' fontSize={13} textAlign='center' mt='$3'>
+                        {tr('Address that came with the app: {host}', { host: bakedHost })}
+                    </Text>
+                    <Button mt='$4' size='$5' bg='#F26B1D' borderRadius={4} pressStyle={{ opacity: 0.85 }} onPress={() => navigation.navigate('InstanceLink')}>
+                        <Button.Icon>
+                            <FontAwesomeIcon icon={faGear} color='white' />
+                        </Button.Icon>
+                        <Button.Text color='$white' fontWeight='bold'>
+                            {tr('Server settings')}
+                        </Button.Text>
+                    </Button>
                     {error && (
                         <XStack alignSelf='center' alignItems='center' justifyContent='center' maxWidth='100%' bg='$red-100' borderWidth={1} borderColor='$red-400' borderRadius='$4' px='$4' py='$2' mt='$2'>
                             <Text flexShrink={1} textAlign='center' color='$red-700' fontWeight='600' fontSize={14}>
@@ -55,6 +75,9 @@ const SetupWarningScreen = ({ error }: { error?: Error }) => {
                     )}
                 </YStack>
             </YStack>
+            <Text color='$gray-500' fontSize={12} textAlign='center' pb='$3'>
+                v{DeviceInfo.getVersion()} #{DeviceInfo.getBuildNumber()}
+            </Text>
         </SafeAreaView>
     );
 };
