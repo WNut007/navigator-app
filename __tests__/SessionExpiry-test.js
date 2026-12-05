@@ -5,6 +5,7 @@ let mockStoredToken = 'driver-token';
 jest.mock('../src/hooks/use-storage', () => ({
     storage: { getString: () => mockStoredToken },
 }));
+jest.mock('../src/utils/tr', () => ({ tr: (s) => s }));
 jest.mock('react-native-i18n', () => ({ __esModule: true, default: { locale: 'en' } }));
 
 const jsonResponse = (status, body) => ({
@@ -88,5 +89,55 @@ describe('session expiry (401) on /driver/v1', () => {
         const [url, init] = global.fetch.mock.calls[0];
         expect(url).toBe('https://tms.example/driver/v1/me');
         expect(init.headers.Authorization).toBe('Bearer driver-token');
+    });
+});
+
+describe('requests never hang and start is idempotent', () => {
+    let adapter;
+
+    beforeEach(() => {
+        resetSessionEvents();
+        mockStoredToken = 'driver-token';
+        global.Headers = class Headers {
+            constructor(init) {
+                Object.assign(this, init);
+            }
+        };
+        global.fetch = jest.fn();
+        adapter = new DriverAppAdapter({ host: 'https://tms.example', token: 'driver-token' });
+    });
+
+    it('gives up after the timeout with a clear error', async () => {
+        global.fetch.mockImplementation(() => new Promise(() => {}));
+        await expect(adapter.get('me', {}, { timeoutMs: 20 })).rejects.toMatchObject({ name: 'RequestTimeoutError', code: 'timeout' });
+    });
+
+    it('starts with the "started" step only', async () => {
+        global.fetch
+            .mockResolvedValueOnce(jsonResponse(200, [{ code: 'started' }, { code: 'enroute' }]))
+            .mockResolvedValueOnce(jsonResponse(200, { id: 'order_1', status: 'started' }));
+
+        await adapter.post('orders/order_1/start', {});
+
+        const [url, init] = global.fetch.mock.calls[1];
+        expect(url).toBe('https://tms.example/driver/v1/orders/order_1/activity');
+        expect(JSON.parse(init.body)).toEqual({ code: 'started' });
+    });
+
+    it('a retry on an order that is already started returns it without taking the next step', async () => {
+        global.fetch
+            .mockResolvedValueOnce(jsonResponse(200, [{ code: 'enroute' }]))
+            .mockResolvedValueOnce(jsonResponse(200, { id: 'order_1', status: 'started' }));
+
+        await expect(adapter.post('orders/order_1/start', {})).resolves.toMatchObject({ status: 'started' });
+
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(global.fetch.mock.calls[1][0]).toBe('https://tms.example/driver/v1/orders/order_1');
+        expect(global.fetch.mock.calls[1][1].method).toBe('GET');
+    });
+
+    it('a not yet dispatched order says so', async () => {
+        global.fetch.mockResolvedValueOnce(jsonResponse(200, [{ code: 'dispatched' }]));
+        await expect(adapter.post('orders/order_1/start', {})).rejects.toThrow('This order has not been dispatched yet.');
     });
 });

@@ -2,6 +2,7 @@ import { BrowserAdapter } from '@fleetbase/sdk';
 import { storage } from '../hooks/use-storage';
 import { orderLocalDay } from './dates';
 import { notifySessionExpired, isSessionPath } from './session-events';
+import { tr } from './tr';
 
 /**
  * ShipCode: talks to the driver-scoped API (`/driver/v1`) instead of the public `/v1` API.
@@ -18,6 +19,21 @@ import { notifySessionExpired, isSessionPath } from './session-events';
  */
 
 const MAX_PAGE_SIZE = 50;
+
+// ShipCode: fetch has no timeout of its own, so a server that never answers left the spinner turning
+// forever. Uploads (proof photos as data URLs, up to 10 MB each) get more time.
+export const REQUEST_TIMEOUT_MS = 30000;
+export const UPLOAD_TIMEOUT_MS = 120000;
+
+export class RequestTimeoutError extends Error {
+    constructor() {
+        super(tr('The server is taking too long to answer. Please try again.'));
+        this.name = 'RequestTimeoutError';
+        this.code = 'timeout';
+    }
+}
+
+const timeoutFor = (path, options) => options?.timeoutMs ?? (/\/proofs\//.test(String(path)) ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
 const MAX_PAGES = 10;
 
 export class FeatureNotAvailableError extends Error {
@@ -89,13 +105,20 @@ export default class DriverAppAdapter extends BrowserAdapter {
             this.headers = rest;
         }
 
-        return super.request(path, method, data, options).catch((error) => {
-            // The server no longer accepts this token (expired, revoked, driver deactivated)
-            if (error?.status === 401 && token && !isSessionPath(path)) {
-                notifySessionExpired('api');
-            }
-            throw error;
+        let timer = null;
+        const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new RequestTimeoutError()), timeoutFor(path, options));
         });
+
+        return Promise.race([super.request(path, method, data, options), timeout])
+            .catch((error) => {
+                // The server no longer accepts this token (expired, revoked, driver deactivated)
+                if (error?.status === 401 && token && !isSessionPath(path)) {
+                    notifySessionExpired('api');
+                }
+                throw error;
+            })
+            .finally(() => clearTimeout(timer));
     }
 
     /**
@@ -224,9 +247,19 @@ export default class DriverAppAdapter extends BrowserAdapter {
             }
 
             case 'start': {
-                // There is no separate start endpoint: starting is the "started" step of the order flow
-                const code = await this.firstNextCode(id, data?.waypoint, options, 'started');
-                return this.updateActivity(id, code, data, options);
+                // There is no separate start endpoint: starting is the "started" step of the order flow.
+                // Only that step: if the order is already started (e.g. a retry after a slow answer), return
+                // it as it is instead of taking the next step for the driver.
+                const steps = await this.send('GET', `orders/${id}/next`, data?.waypoint ? { waypoint: data.waypoint } : {}, options);
+                const list = Array.isArray(steps) ? steps : [];
+                const started = list.find((step) => step?.code === 'started');
+                if (!started) {
+                    if (list.length && list.every((step) => step?.code === 'dispatched')) {
+                        throw new Error(tr('This order has not been dispatched yet. Ask the office to dispatch it.'));
+                    }
+                    return this.send('GET', `orders/${id}`, {}, options);
+                }
+                return this.updateActivity(id, started.code, data, options);
             }
 
             case 'capture-signature':
