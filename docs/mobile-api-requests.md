@@ -29,3 +29,26 @@ Append requests here (endpoint, why, request/response, priority). Nut forwards t
 ### 5. Profile edit / change password — priority: low (only if wanted)
 - **Endpoints:** `PATCH me {name?, email?, phone?, photo?}`, `POST me/password {current_password, password}`
 - **Why:** the Account screen has these rows; they do nothing today.
+
+## 2026-12-06 — from the redesign (mockups confirmed by Nut)
+
+### 6. Report an issue — priority: medium
+- **Endpoints:** `POST issues {order_id?, category, type, priority, report, photos?: [data URL]}`, `GET issues?page=` (the driver's own)
+- **Why:** Account → "Report an issue" is shown as "coming soon" until this exists (flat tyre, customer not home, damaged goods…).
+- **Response:** issue `{ id, category, type, priority, status, report, created_at }`.
+
+### 7. Fuel log — priority: low
+- **Endpoints:** `POST fuel-reports {odometer, volume, metric_unit: "L", amount, currency: "THB", photo?: data URL, latitude?, longitude?}`, `GET fuel-reports?page=`
+- **Why:** Account → "Fuel log" ("coming soon" for now).
+
+### 8. Chat with the office / customer — priority: medium
+- **Endpoints:** `GET chats`, `GET chats/{id}/messages?after=`, `POST chats/{id}/messages {text, attachment?}`; new messages over the socket (needs request 2).
+- **Why:** the Chat tab is hidden until this exists.
+
+### 9. Customer tracking page + SMS link — priority: medium
+- **Why:** like Lalamove: the recipient opens a web link and sees where the driver is. The app already sends live GPS; the console side needs a public page `track/{tracking_no}` (driver position, ETA, status, no personal data beyond the first name) and to send its link by SMS when the job starts.
+- **App change:** none needed; the job screen could later show "tracking link sent".
+
+### 10. Distance / time to the current stop — priority: low
+- **Endpoint:** `GET orders/{id}/eta` → `{ distance_m, duration_s, current_waypoint }`
+- **Why:** the job screen can show "12 min · 4.1 km" like the mockup; today it shows no ETA (the old endpoint is not in `/driver/v1`).

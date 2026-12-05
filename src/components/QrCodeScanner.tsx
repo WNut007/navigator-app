@@ -10,9 +10,10 @@ type QrCodeScannerProps = {
     height?: number | string;
     overlayStyle?: object;
     scanCooldown?: number; // ms before allowing next scan
+    torch?: boolean;
 };
 
-export const QrCodeScanner: React.FC<QrCodeScannerProps> = ({ onScan, width = '100%', height = '100%', overlayStyle = {}, scanCooldown = 3000 }) => {
+export const QrCodeScanner: React.FC<QrCodeScannerProps> = ({ onScan, width = '100%', height = '100%', overlayStyle = {}, scanCooldown = 3000, torch = false }) => {
     const device = useCameraDevice('back');
     // ShipCode: render the camera only once permission is granted. Before, the camera started while
     // Android's permission dialog was still open, failed, and stayed black until the screen was reopened.
@@ -73,7 +74,7 @@ export const QrCodeScanner: React.FC<QrCodeScannerProps> = ({ onScan, width = '1
 
     return (
         <View style={{ width, height }}>
-            <Camera style={StyleSheet.absoluteFill} device={device} isActive={true} codeScanner={codeScanner} />
+            <Camera style={StyleSheet.absoluteFill} device={device} isActive={true} codeScanner={codeScanner} torch={torch && device.hasTorch ? 'on' : 'off'} />
             <View pointerEvents='none' style={styles.overlayContainer}>
                 <View style={[styles.overlayBox, overlayStyle]} />
             </View>
@@ -93,12 +94,11 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     overlayBox: {
-        width: 150,
-        height: 150,
+        width: 240,
+        height: 240,
         borderWidth: 3,
-        borderStyle: 'dashed',
-        borderColor: 'red',
-        opacity: 0.75,
+        borderRadius: 4,
+        borderColor: '#F26B1D',
     },
 });
 

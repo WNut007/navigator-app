@@ -11,16 +11,19 @@
 - 2026-12-05: Every API call gives up after 30 s (proof uploads 2 min) with a Thai "try again" message instead of spinning forever; "Start" only posts the `started` step, returns the order if it is already started, and says so if the order is not dispatched yet. Test: `__tests__/SessionExpiry-test.js`.
 - 2026-12-06: Redesign round 1 (mockup confirmed by Nut: https://claude.ai/artifact/YbBdZcZEC5ytazs31XpGAi) — login A (navy hero with the ShipCode mark, one screen for phone + password, Thai numbers typed as "080…" sent as +66…, errors shown under the form), home "glass" (greeting, orange driver card with photo and online switch, week strip with job dots, the selected day's jobs), bottom tabs Home / Jobs / Account with Phosphor icons (Reports and Chat hidden until their APIs exist). Font stays Anuphan (same as the console). Tests: `__tests__/HomeAndLogin-test.js`.
 - 2026-12-06 device test (Nut): login, job list, Start (took ~1 min: server slow), status steps, signature screen and QR POD on order c (scanner opens, order completes) all work.
+- 2026-12-06: Redesign round 2 (1f12dd8) — Jobs tab: own header, search by tracking no. / house no. / place / customer / phone (all tabs while searching), scan a parcel QR to find its job, tabs Today (incl. overdue) / Upcoming / History. Fix: home showed no jobs on the phone (SDK order models were read as plain objects). Test: `__tests__/JobSearch-test.js`.
+- 2026-12-06: Redesign round 3 (53f0e1d) — job screen: map on top with floating back button, tracking no. + status tag + schedule, 4-part progress bar, "going to" card with Call and Navigate with Google Maps (opens the Google Maps app turn-by-turn, web link if missing), stops timeline, customer with call, proof/items chips, notes, "more details". Bottom bar: slide to start / slide to take the next step, named in Thai; the step list opens only when the order offers several. Fix: a failed Start crashed in its error handler. Tests: `__tests__/OrderSteps-test.js`, `__tests__/OrderScreen-test.js`.
+- 2026-12-06: Redesign round 4 — signature screen (Thai, recipient name sent as the proof remark, Clear / Confirm delivery in brand colours, empty pad warns), QR scan screen (dark header, orange frame, flashlight, type the code), delivered screen after the last step (summary, Next job (n), Back to jobs), Account tab (profile card, Job history → Jobs/History, Report an issue + Fuel log marked "coming soon", language, server settings, sign out with confirm). Every `tr()` text has Thai. Test: `__tests__/AccountAndDone-test.js`.
 
 ## Device test data (console side, 2026-12-06)
 - Driver `driver_brh2f8rlf5` (user `user_auyccm45ww`, phone +66809619658), vehicle `vehicle_syjzhwwlcv` (QA-APP-001). Password: Nut only.
 - Active orders: a `order_kwxtzup7up` (signature POD), b `order_s8ao9bx8yo` (photo POD), c `order_apbgilfl2l` (QR POD, code `DSV8669558519TH`), d `order_gywyr1znw3` (06:00 on 2026-12-07, calendar-day check). History: `order_vgdcu0j1zz`.
 - Orders a–c can be completed once; ask the console session for a fresh set to re-test.
 
-## Next (redesign, mockup confirmed)
-- Round 2: jobs list with search (tracking no., house no., name) and scan-to-find.
-- Round 3: job screen (map + bottom sheet), slide-to-confirm, steps in Thai, hand-off to Google Maps.
-- Round 4: signature (Nut asked: allow rotating to landscape — mockup first), QR scan, done screen, account (reports move here), Thai text pass.
+## Next (redesign)
+- Signature in landscape: mockup board "6b" on the canvas, waiting for Nut's OK before code.
+- Device test of rounds 2–4 on the CI APK.
+- Report an issue / Fuel log / Chat / customer tracking page: need server APIs (see `docs/mobile-api-requests.md`).
 
 ## Next (earlier list)
 1. Unregister SMS/create-account screens.
@@ -31,9 +34,9 @@
 
 ## Seen on the device, to fix (mockup first)
 - Start took ~1 min: server side (console session; suspected synchronous notifications on the `started` step).
-- Activity names from the server are English ("Driver Enroute / Driver is en-route.").
-- Signature screen: "Clear", "Sign above", "Confirm" untranslated; blue buttons, not brand orange.
-- Order card: "Customer:" / "N/A" untranslated; "estimated completion" shows a loader that never ends.
+- ~~Activity names English~~ (round 3: common step codes shown in Thai; unknown custom steps still show the server's name).
+- ~~Signature screen English/blue~~ (round 4).
+- ~~Order card "Customer: N/A" / endless ETA loader~~ (round 3: old card replaced; ETA not shown since `/driver/v1` has no distance/time endpoint).
 
 ## Open questions
 - Keep the Instance Link (server address) screen for testing, or hide it? Its API-key field does nothing now: remove it?

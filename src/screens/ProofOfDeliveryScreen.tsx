@@ -1,6 +1,11 @@
 import { useState, useRef, useCallback } from 'react';
 import { useNavigation } from '@react-navigation/native';
-import { Image, Text, YStack, XStack, Spinner, Button, Input, useTheme } from 'tamagui';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Text, YStack, Button, Input, useTheme } from 'tamagui';
+import { ArrowLeft, Flashlight, Keyboard } from 'phosphor-react-native';
+import StatusTag from '../components/StatusTag';
+import { BRAND } from '../constants/brand';
 import { Order, Place } from '@fleetbase/sdk';
 import { titleize } from 'inflected';
 import { SectionHeader, SectionInfoLine } from '../components/Content';
@@ -27,7 +32,10 @@ const ProofOfDeliveryScreen = ({ route }) => {
     const { setValue } = useTempStore();
     const { screenWidth, screenHeight } = useDimensions();
     const [isLoading, setIsLoading] = useState(false);
-    const [loadingOverlayMessage, setLoadingOverlayMessage] = useState('Capturing Proof of Delivery...');
+    const insets = useSafeAreaInsets();
+    const [loadingOverlayMessage, setLoadingOverlayMessage] = useState(tr('Saving the proof of delivery...'));
+    const [recipientName, setRecipientName] = useState('');
+    const [torch, setTorch] = useState(false);
     const signatureScreenRef = useRef();
     // ShipCode: QR typed by hand when the label can't be scanned — 'code' form, then a required 'photo'
     const [manualStep, setManualStep] = useState<null | 'code' | 'photo'>(null);
@@ -41,12 +49,24 @@ const ProofOfDeliveryScreen = ({ route }) => {
     const isWaypointActivity = waypoint && typeof waypoint.getAttribute('tracking') === 'string' && waypoint.getAttribute('tracking').length;
     const subject = entity ?? (isWaypointActivity ? waypoint : order);
 
-    const signatureWebStyle = `.m-signature-pad { box-shadow: none; border: none; }
+    // ShipCode: the pad's own footer is hidden; Clear / Confirm are native buttons below it
+    const signatureWebStyle = `.m-signature-pad { box-shadow: none; border: none; margin: 0; }
               .m-signature-pad--body { border: none; }
-              .m-signature-pad--footer { position: absolute; bottom: 0; left: 0; right: 0; min-height: 80px; padding-bottom: 2rem; padding-top: 1.75rem; border-top: 1px ${theme['$borderColor'].val} solid; background-color: ${theme['$surface'].val} }
-              .m-signature-pad--footer > .button { background-color: 'transparent'; font-size: 0.75rem; color: ${theme['$textPrimary'].val}; }
-              .m-signature-pad--footer > .description { font-size: 0.75rem; color: ${theme['$textSecondary'].val}; }
-              body,html { width: ${screenWidth}px; height: ${screenHeight}px; }`;
+              .m-signature-pad--footer { display: none; }
+              body,html { width: 100%; height: 100%; margin: 0; }`;
+    const trackingNumber = order.getAttribute('tracking_number.tracking_number') ?? order.id;
+    const placeName = waypoint?.getAttribute('name') ?? waypoint?.getAttribute('street1');
+
+    const header = (title, onBack = () => navigation.goBack(), dark = false) => (
+        <View style={[styles.header, { paddingTop: insets.top + 8 }, dark ? styles.headerDark : null]}>
+            <Pressable onPress={onBack} style={[styles.headerButton, dark ? styles.headerButtonDark : null]} accessibilityRole='button' accessibilityLabel={tr('Back')}>
+                <ArrowLeft size={24} color={dark ? '#fff' : BRAND.navy} weight='bold' />
+            </Pressable>
+            <Text color={dark ? '#fff' : BRAND.navy} fontSize={20} fontWeight='700' flex={1} numberOfLines={1}>
+                {title}
+            </Text>
+        </View>
+    );
 
     const handleQrCodeScan = useCallback(
         async (data) => {
@@ -57,7 +77,7 @@ const ProofOfDeliveryScreen = ({ route }) => {
                 setValue('proof', { proof, activity, order: order.id, waypoint: waypoint?.id, entity: entity?.id });
                 navigation.goBack();
             } catch (err) {
-                toast.error(err.message ?? 'Unable to validate captured QR Code.');
+                toast.error(err?.message || tr('Unable to validate the QR code. Please try again.'));
                 console.warn('Error capturing QR code as proof:', err);
             } finally {
                 setIsLoading(false);
@@ -71,17 +91,18 @@ const ProofOfDeliveryScreen = ({ route }) => {
             setIsLoading(true);
 
             try {
-                const proof = await order.captureSignature(subject, { signature });
+                const remarks = recipientName.trim() ? tr('Received by {name}', { name: recipientName.trim() }) : undefined;
+                const proof = await order.captureSignature(subject, { signature, remarks });
                 setValue('proof', { proof, activity, order: order.id, waypoint: waypoint?.id, entity: entity?.id });
                 navigation.goBack();
             } catch (err) {
-                toast.error(err.message ?? 'Something went wrong saving the signature.');
+                toast.error(err?.message || tr('Unable to save the signature. Please try again.'));
                 console.warn('Error capturing signature as proof:', err);
             } finally {
                 setIsLoading(false);
             }
         },
-        [navigation]
+        [navigation, recipientName]
     );
 
     const handlePhotosCaptured = useCallback(
@@ -106,7 +127,7 @@ const ProofOfDeliveryScreen = ({ route }) => {
                 setValue('proof', { proof, activity, order: order.id, waypoint: waypoint?.id, entity: entity?.id });
                 navigation.goBack();
             } catch (err) {
-                toast.error(err.message ?? 'Unable to upload captured photos.');
+                toast.error(err?.message || tr('Unable to upload the photos. Please try again.'));
                 console.warn('Error capturing photos as proof:', err);
             } finally {
                 setIsLoading(false);
@@ -144,7 +165,7 @@ const ProofOfDeliveryScreen = ({ route }) => {
         return (
             <YStack bg='$background' flex={1}>
                 <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor={isDarkMode ? '$textPrimary' : '$white'} />
-                <CustomHeader headerTransparent={true} headerShadowVisible={false} headerLeft={<BackButton onPress={() => setManualStep('code')} />} headerLeftStyle={{ paddingLeft: 10 }} />
+                {header(tr('Photo of the label or goods'), () => setManualStep('code'))}
                 <CameraCapture onDone={handleManualPhoto} />
             </YStack>
         );
@@ -152,8 +173,9 @@ const ProofOfDeliveryScreen = ({ route }) => {
 
     if (method === 'scan' && manualStep === 'code') {
         return (
-            <YStack bg='$background' flex={1} px='$4' pt='$9' space='$3'>
-                <CustomHeader headerTransparent={true} headerShadowVisible={false} headerLeft={<BackButton onPress={() => setManualStep(null)} />} headerLeftStyle={{ paddingLeft: 10 }} />
+            <YStack bg='$background' flex={1}>
+                {header(tr('Type the code'), () => setManualStep(null))}
+                <YStack px='$4' pt='$4' space='$3'>
                 <Text fontSize='$6' fontWeight='bold' color='$textPrimary'>
                     {tr('Enter the code by hand')}
                 </Text>
@@ -168,27 +190,52 @@ const ProofOfDeliveryScreen = ({ route }) => {
                     bg='$surface'
                     color='$textPrimary'
                 />
-                <Button size='$5' bg='$primary' disabled={manualCode.trim().length < 4} opacity={manualCode.trim().length < 4 ? 0.5 : 1} onPress={() => setManualStep('photo')}>
+                <Button size='$5' bg={BRAND.orange} borderRadius={BRAND.radius} disabled={manualCode.trim().length < 4} opacity={manualCode.trim().length < 4 ? 0.5 : 1} onPress={() => setManualStep('photo')}>
                     <Button.Text color='$white' fontWeight='bold'>
                         {tr('Next: take a photo')}
                     </Button.Text>
                 </Button>
+                </YStack>
             </YStack>
         );
     }
 
     if (method === 'scan') {
         return (
-            <YStack bg='transparent' flex={1}>
-                <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor={isDarkMode ? '$textPrimary' : '$white'} />
-                <CustomHeader headerTransparent={true} headerShadowVisible={false} headerLeft={<BackButton />} headerLeftStyle={{ paddingLeft: 10 }} />
-                <QrCodeScanner onScan={handleQrCodeScan} />
-                <YStack position='absolute' bottom={40} left={0} right={0} alignItems='center'>
-                    <Button size='$4' bg='rgba(0,0,0,0.6)' borderColor='$white' borderWidth={1} onPress={() => setManualStep('code')}>
-                        <Button.Text color='$white'>{tr('Enter code instead')}</Button.Text>
-                    </Button>
-                </YStack>
-            </YStack>
+            <View style={styles.dark}>
+                <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor='$white' />
+                <QrCodeScanner onScan={handleQrCodeScan} torch={torch} />
+                <View style={StyleSheet.absoluteFill} pointerEvents='box-none'>
+                    {header(tr('Scan the QR on the parcel'), undefined, true)}
+                    <View style={styles.flex} pointerEvents='none' />
+                    <View style={[styles.scanFooter, { paddingBottom: insets.bottom + 20 }]}>
+                        <Text color='#fff' fontSize={17} fontWeight='600' textAlign='center'>
+                            {tr('Fit the QR on the parcel inside the frame')}
+                        </Text>
+                        <Text color={BRAND.navyMuted} fontSize={15} textAlign='center'>
+                            {tr('Job {tracking}', { tracking: trackingNumber })}
+                        </Text>
+                        <View style={styles.scanButtons}>
+                            <Pressable
+                                onPress={() => setTorch((value) => !value)}
+                                style={[styles.scanButton, torch ? { backgroundColor: BRAND.orange, borderColor: BRAND.orange } : null]}
+                                accessibilityRole='button'
+                            >
+                                <Flashlight size={22} color='#fff' weight={torch ? 'fill' : 'regular'} />
+                                <Text color='#fff' fontSize={16} fontWeight='600'>
+                                    {tr('Flashlight')}
+                                </Text>
+                            </Pressable>
+                            <Pressable onPress={() => setManualStep('code')} style={styles.scanButton} accessibilityRole='button'>
+                                <Keyboard size={22} color='#fff' />
+                                <Text color='#fff' fontSize={16} fontWeight='600'>
+                                    {tr('Type the code')}
+                                </Text>
+                            </Pressable>
+                        </View>
+                    </View>
+                </View>
+            </View>
         );
     }
 
@@ -196,13 +243,7 @@ const ProofOfDeliveryScreen = ({ route }) => {
         return (
             <YStack bg='transparent' flex={1} position='relative'>
                 <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor={isDarkMode ? '$textPrimary' : '$white'} />
-                <CustomHeader
-                    headerTransparent={true}
-                    headerShadowVisible={false}
-                    headerLeft={<BackButton />}
-                    headerLeftStyle={{ paddingLeft: 10 }}
-                    headerStyle={{ position: 'absolute', top: 0, left: 0, right: 0 }}
-                />
+                {header(tr('Photo proof of delivery'))}
                 <CameraCapture onDone={handlePhotosCaptured} />
             </YStack>
         );
@@ -210,21 +251,99 @@ const ProofOfDeliveryScreen = ({ route }) => {
 
     if (method === 'signature') {
         return (
-            <YStack bg='$white' flex={1}>
-                <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor={isDarkMode ? '$textPrimary' : '$white'} />
-                <CustomHeader headerTransparent={true} headerShadowVisible={false} headerLeft={<BackButton />} headerLeftStyle={{ paddingLeft: 10 }} />
-                <SignatureCanvas
-                    ref={signatureScreenRef}
-                    onOK={handleSignatureCompleted}
-                    backgroundColor={'white'}
-                    style={{ backgroundColor: 'white', flex: 1, width: '100%', height: '100%' }}
-                    webStyle={signatureWebStyle}
-                />
-            </YStack>
+            <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+                <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor='$white' />
+                {header(tr('Recipient signature'))}
+                <View style={styles.body}>
+                    <View style={styles.infoCard}>
+                        <View style={styles.flex}>
+                            {placeName ? (
+                                <Text color={BRAND.navy} fontSize={16} fontWeight='700' numberOfLines={1}>
+                                    {tr('Deliver to {place}', { place: placeName })}
+                                </Text>
+                            ) : null}
+                            <Text color={BRAND.textSecondary} fontSize={14} numberOfLines={1}>
+                                {trackingNumber}
+                            </Text>
+                        </View>
+                        <StatusTag status={order.getAttribute('status')} />
+                    </View>
+                    <View style={styles.field}>
+                        <Text color={BRAND.navy} fontSize={15} fontWeight='600'>
+                            {tr('Recipient name')}
+                        </Text>
+                        <TextInput
+                            value={recipientName}
+                            onChangeText={setRecipientName}
+                            placeholder={tr('Who received the parcel (optional)')}
+                            placeholderTextColor='#9AA4B2'
+                            style={styles.input}
+                            returnKeyType='done'
+                        />
+                    </View>
+                    <Text color={BRAND.navy} fontSize={15} fontWeight='600'>
+                        {tr('Recipient signature')}
+                    </Text>
+                    <View style={styles.pad}>
+                        <SignatureCanvas
+                            ref={signatureScreenRef}
+                            onOK={handleSignatureCompleted}
+                            onEmpty={() => toast.error(tr('Ask the recipient to sign first.'))}
+                            descriptionText=''
+                            backgroundColor='white'
+                            style={styles.flex}
+                            webStyle={signatureWebStyle}
+                        />
+                        <Text color='#9AA4B2' fontSize={14} style={styles.padHint} pointerEvents='none'>
+                            {tr('Ask the recipient to sign inside this box')}
+                        </Text>
+                    </View>
+                </View>
+                <View style={[styles.actions, { paddingBottom: insets.bottom + 12 }]}>
+                    <Pressable onPress={() => signatureScreenRef.current?.clearSignature()} style={styles.clearButton} accessibilityRole='button' testID='signature-clear'>
+                        <Text color={BRAND.navy} fontSize={17} fontWeight='700'>
+                            {tr('Clear')}
+                        </Text>
+                    </Pressable>
+                    <Pressable
+                        onPress={() => signatureScreenRef.current?.readSignature()}
+                        disabled={isLoading}
+                        style={[styles.confirmButton, isLoading ? { opacity: 0.7 } : null]}
+                        accessibilityRole='button'
+                        testID='signature-confirm'
+                    >
+                        <Text color='#fff' fontSize={17} fontWeight='700'>
+                            {tr('Confirm delivery')}
+                        </Text>
+                    </Pressable>
+                </View>
+            </KeyboardAvoidingView>
         );
     }
 
     return <YStack flex={1}></YStack>;
 };
+
+const styles = StyleSheet.create({
+    flex: { flex: 1 },
+    page: { flex: 1, backgroundColor: BRAND.background },
+    dark: { flex: 1, backgroundColor: '#000' },
+    header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: BRAND.border },
+    headerDark: { backgroundColor: 'rgba(11,31,58,0.85)', borderBottomWidth: 0 },
+    headerButton: { width: 44, height: 44, borderRadius: BRAND.radius, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: BRAND.border },
+    headerButtonDark: { borderColor: 'rgba(255,255,255,0.4)' },
+    body: { flex: 1, padding: 16, gap: 12 },
+    infoCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff', borderRadius: BRAND.radius, borderWidth: 1, borderColor: BRAND.border, padding: 12 },
+    field: { gap: 6 },
+    input: { height: 52, borderWidth: 1.5, borderColor: BRAND.border, borderRadius: BRAND.radius, backgroundColor: '#fff', paddingHorizontal: 14, fontFamily: 'Anuphan', fontSize: 17, color: BRAND.navy },
+    pad: { flex: 1, minHeight: 200, borderWidth: 1.5, borderColor: BRAND.navyMuted, borderStyle: 'dashed', borderRadius: BRAND.radius, backgroundColor: '#fff', overflow: 'hidden' },
+    padHint: { position: 'absolute', bottom: 10, left: 0, right: 0, textAlign: 'center' },
+    actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: BRAND.border },
+    clearButton: { width: 110, height: 56, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: BRAND.border, alignItems: 'center', justifyContent: 'center' },
+    confirmButton: { flex: 1, height: 56, borderRadius: BRAND.radius, backgroundColor: BRAND.orange, alignItems: 'center', justifyContent: 'center' },
+    scanFooter: { backgroundColor: 'rgba(11,31,58,0.85)', paddingHorizontal: 16, paddingTop: 16, gap: 6 },
+    scanButtons: { flexDirection: 'row', gap: 10, marginTop: 10 },
+    scanButton: { flex: 1, height: 52, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.5)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+});
 
 export default ProofOfDeliveryScreen;

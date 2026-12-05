@@ -266,6 +266,12 @@ const OrderScreen = ({ route }) => {
                 setLoadingOverlayMessage(null);
                 toast.success(tr('Status updated: {status}', { status: tr(activity._resolved_status ?? activity.status) }));
 
+                // ShipCode: the last step finishes the job: show the delivered screen (it offers the next job)
+                if (updatedOrder.getAttribute?.('status') === 'completed') {
+                    navigation.replace('JobDone', { order: updatedOrder.serialize(), proofMethod: activity.pod_method ?? null });
+                    return;
+                }
+
                 const currentDestination = getOrderDestination(updatedOrder, adapter);
                 const shouldNotifyUserDestinationChanged = activity.complete && updatedOrder.status !== 'completed' && previousDestination?.id !== currentDestination?.id;
                 if (shouldNotifyUserDestinationChanged) {

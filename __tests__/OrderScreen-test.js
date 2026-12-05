@@ -4,7 +4,7 @@ import ReactTestRenderer from 'react-test-renderer';
 jest.mock('react-native-i18n', () => ({ __esModule: true, default: { locale: 'en' } }));
 jest.mock('../src/utils/tr', () => ({ tr: (s, vars) => (vars ? Object.entries(vars).reduce((t, [k, v]) => t.split(`{${k}}`).join(String(v)), s) : s) }));
 
-const mockNav = { navigate: jest.fn(), goBack: jest.fn() };
+const mockNav = { navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn() };
 const mockNext = jest.fn();
 const mockUpdate = jest.fn();
 const mockStart = jest.fn();
@@ -159,6 +159,19 @@ describe('OrderScreen', () => {
             renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.onAccessibilityAction();
         });
         expect(mockUpdate).toHaveBeenCalledWith({ activity: step, proof: undefined });
+    });
+
+    it('opens the delivered screen when the last step completes the job', async () => {
+        const step = { code: 'delivered', status: 'Delivered', require_pod: false };
+        mockNext.mockResolvedValue([step]);
+        const { Order } = require('@fleetbase/sdk');
+        mockUpdate.mockResolvedValue(new Order(job({ status: 'completed' })));
+        mockNav.replace.mockReset();
+        const renderer = await render(job({ status: 'arrived', pod_required: false }));
+        await ReactTestRenderer.act(async () => {
+            renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.onAccessibilityAction();
+        });
+        expect(mockNav.replace).toHaveBeenCalledWith('JobDone', expect.objectContaining({ order: expect.objectContaining({ status: 'completed' }) }));
     });
 
     it('offers to start a dispatched job', async () => {

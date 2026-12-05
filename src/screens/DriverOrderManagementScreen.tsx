@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import { FlatList, RefreshControl, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, Spinner } from 'tamagui';
@@ -133,6 +133,16 @@ const DriverOrderManagementScreen = () => {
         setTab(key);
         if (key === 'history') reloadRecentOrders();
     };
+
+    // Opened from Account > Job history: start on that tab
+    const route = useRoute();
+    const requestedTab = route?.params?.segment;
+    useEffect(() => {
+        if (requestedTab && ['today', 'upcoming', 'history'].includes(requestedTab)) {
+            selectTab(requestedTab);
+            navigation.setParams({ segment: undefined });
+        }
+    }, [requestedTab]);
 
     const handleScan = useCallback(
         (code) => {
