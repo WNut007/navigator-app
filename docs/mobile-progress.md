@@ -6,6 +6,13 @@
 - 2026-12-05: Job detail — spinner no longer stuck after backing out of the POD/scanner screen; every failed action (load order, next steps, start, status update, complete, change destination) shows a toast with the server's message; a proof whose status update failed is reused on retry (no second signature/scan).
 - 2026-12-05: Orders — one request on open instead of 4; the day's list is derived from the active orders (local date, fixes jobs before 07:00 landing on the previous day); a failed load keeps the cached list and shows an error; switching driver reloads. Test: `__tests__/OrderManagerFetch-test.js`.
 - 2026-12-05: Security — `FLEETBASE_KEY` removed from CI `.env`, `.env.example` and the app config (old stored key deleted on start); logs no longer print the token (switch organization, GPS ready state) or the push device token. Any 401 from `/driver/v1` (API, background GPS, socket) signs the driver out with a Thai message; API errors now keep the HTTP status and a clear message for non-JSON 5xx. Test: `__tests__/SessionExpiry-test.js`.
+- 2026-12-05: CI bakes the API address from the `FLEETBASE_HOST` repo variable (not a secret). Setup warning gets a "Server settings" button; the settings screen asks only for the server address, tests `GET /driver/v1/me` inline and returns to login on save (API key field removed). Tests: `__tests__/InstanceLinkScreen-test.js`, `__tests__/ServerCheck-test.js`.
+- 2026-12-05: First CI APK running on Nut's phone against the home API (http://192.168.1.163:8000).
+
+## Device test data (console side, 2026-12-06)
+- Driver `driver_brh2f8rlf5` (user `user_auyccm45ww`, phone +66809619658), vehicle `vehicle_syjzhwwlcv` (QA-APP-001). Password: Nut only.
+- Active orders: a `order_kwxtzup7up` (signature POD), b `order_s8ao9bx8yo` (photo POD), c `order_apbgilfl2l` (QR POD, code `DSV8669558519TH`), d `order_gywyr1znw3` (06:00 on 2026-12-07, calendar-day check). History: `order_vgdcu0j1zz`.
+- Orders a–c can be completed once; ask the console session for a fresh set to re-test.
 
 ## Next (proposed)
 1. Hide Reports/Chat tabs and SMS/create-account screens (mockup: tab bar).
