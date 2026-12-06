@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Image, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, Spinner } from 'tamagui';
-import { FilePdf, File as FileIcon, Package, QrCode, X } from 'phosphor-react-native';
+import { FilePdf, File as FileIcon, Package, QrCode, Signature, X } from 'phosphor-react-native';
 import FileViewer from 'react-native-file-viewer';
 import RNFS from 'react-native-fs';
 import useFleetbase from '../hooks/use-fleetbase';
@@ -47,11 +47,20 @@ const SectionTitle = ({ title, count, note }) => (
     </View>
 );
 
-const Empty = ({ label }) => (
-    <View style={[styles.box, styles.empty]}>
-        <Text color={BRAND.textSecondary} fontSize={14}>
-            {label}
+// 4F: empty box with a grey icon, a bold title and one short line
+const Empty = ({ icon: Icon, title, note, testID }) => (
+    <View style={[styles.box, styles.emptyBox]} testID={testID}>
+        <View style={styles.emptyIcon}>
+            <Icon size={26} color={EMPTY_ICON} />
+        </View>
+        <Text color={BRAND.navy} fontSize={15} fontWeight='700' textAlign='center'>
+            {title}
         </Text>
+        {note ? (
+            <Text color={BRAND.textSecondary} fontSize={13} textAlign='center'>
+                {note}
+            </Text>
+        ) : null}
     </View>
 );
 
@@ -65,6 +74,8 @@ const ProofThumb = ({ row }) => {
     }
     return <Image source={{ uri: row.images[0] }} style={[styles.thumb, row.kind === 'signature' && styles.thumbSignature]} resizeMode={row.kind === 'signature' ? 'contain' : 'cover'} />;
 };
+
+const EMPTY_ICON = '#8A96A8';
 
 const PROOF_TITLES = { signature: 'Signature', photo: 'Photo', scan: 'Scan QR' };
 
@@ -190,7 +201,7 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
                     ))}
                 </View>
             ) : (
-                <Empty label={onlyStop ? tr('No proof for this stop yet. It shows here once delivered.') : tr('No proof of delivery yet')} />
+                <Empty icon={Signature} title={tr('No proof yet')} note={onlyStop ? tr('Shows here once this stop is delivered') : tr('Shows here once a stop is delivered')} testID='empty-proofs' />
             )}
         </>
     );
@@ -254,7 +265,7 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
                     ))}
                 </View>
             ) : (
-                <Empty label={onlyStop ? tr('No items for this stop') : tr('No items listed')} />
+                <Empty icon={Package} title={tr('No items listed')} note={onlyStop ? tr('The office has not added items for this stop') : tr('The office has not added items to this job')} testID='empty-items' />
             )}
         </>
     );
@@ -310,7 +321,7 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
                     })}
                 </View>
             ) : (
-                <Empty label={tr('No documents or files')} />
+                <Empty icon={FileIcon} title={tr('No documents or files')} note={tr('The office has not attached files to this job')} testID='empty-files' />
             )}
         </>
     );
@@ -358,6 +369,8 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
 
 const styles = StyleSheet.create({
     wrap: { gap: 10 },
+    emptyBox: { paddingVertical: 20, paddingHorizontal: 16, alignItems: 'center', gap: 6 },
+    emptyIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: BRAND.background, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
     tabs: { flexDirection: 'row', gap: 4, padding: 4, backgroundColor: '#fff', borderWidth: 1, borderColor: BRAND.border, borderRadius: BRAND.radius, marginTop: 6 },
     tab: { flex: 1, alignItems: 'center', paddingVertical: 10, paddingHorizontal: 8, borderRadius: BRAND.tagRadius },
     tabOn: { backgroundColor: BRAND.navy },

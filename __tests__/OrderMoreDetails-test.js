@@ -66,7 +66,7 @@ describe('OrderMoreDetails', () => {
             renderer.root.findByProps({ testID: 'proofs-retry' }).props.onPress();
             await flush();
         });
-        expect(texts(renderer)).toContain('No proof of delivery yet');
+        expect(texts(renderer)).toContain('No proof yet');
         ReactTestRenderer.act(() => renderer.unmount());
     });
 
