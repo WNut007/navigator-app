@@ -201,6 +201,24 @@ describe('OrderScreen', () => {
         expect(mockNext).toHaveBeenLastCalledWith({ waypoint: 'w3' });
     });
 
+    it('names the shared "delivered" step "Picked up" while at the pickup of a multi-drop job', async () => {
+        const multiJob = job({
+            payload: {
+                pickup: { id: 'p1', name: 'CENTRALWORLD', complete: false },
+                dropoff: null,
+                waypoints: [
+                    { id: 'w1', name: 'SIAM PARAGON', complete: false },
+                    { id: 'w2', name: 'EMQUARTIER', complete: false },
+                ],
+                current_waypoint: 'p1',
+            },
+        });
+        mockNext.mockResolvedValue([{ code: 'delivered', status: 'Delivered', complete: true }]);
+        const renderer = await render(multiJob);
+        expect(renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.accessibilityLabel).toBe('Picked up');
+        expect(texts(renderer)).toContain('Navigate to pickup');
+    });
+
     it('offers to start a dispatched job', async () => {
         mockStart.mockRejectedValue(new Error('server down'));
         const renderer = await render(job({ status: 'dispatched' }));

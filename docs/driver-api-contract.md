@@ -42,6 +42,18 @@ login → orders (own only) → next → `started` → `arrived_port` (customer 
 - Order statuses/steps come from the order config, so new flows (customs, multi-stop) need no app change: always render `next`.
 - Not covered yet: SMS login (needs an SMS provider), push notifications (Firebase), live socket updates (socket auth to be enabled), multi-stop subject ids for proofs (`/{subjectId}`) — to test with a multi-drop order.
 
+## Multi-drop (console report 2026-12-06 — code ready, NOT deployed yet)
+
+The console session keeps its copy of this contract at `fleetbase/docs/driver-api-contract.md`; this file mirrors what the app relies on.
+
+- Every stop (pickup, waypoints, dropoff) has `complete`, `tracking`, `status`, `status_code`, `completed_at`, `location`, address parts (`street1`, `district`, `city`, `province`, `postal_code`) and the recipient as `customer {name, phone}`. Order has `payload.current_waypoint` on `/driver/v1`.
+- `POST orders/{id}/activity {code, waypoint, proof_id?}` applies the step to that stop and makes it `current_waypoint`. Errors: `stop_unknown` (not on the order), `stop_done` (already finished), `proof_required`, `proof_mismatch` (proof from another order/stop or made up).
+- Proofs per drop: `POST orders/{id}/proofs/signature/{waypointId}`; the pickup never needs a per-stop proof.
+- The order becomes `completed` only after every drop is done (any order of drops).
+- Flow `qa-multidrop`: created → dispatched → started → enroute → delivered; `delivered` finishes the current stop, the pickup included (the app shows it as "Picked up").
+- Live API until deployed: the chosen `waypoint` is ignored (step goes to the current stop), the last drop in the list can complete the order early, `current_waypoint` is not returned, proofs are not checked. Test multi-drop in list order only.
+- Test order: `order_7ivislpijb` (DSV2901900948TH): pickup CENTRALWORLD, drops SIAM PARAGON, EMQUARTIER, ICONSIAM, THE MALL BANGKAPI, signature on each drop.
+
 ## Old way (do not use in our app)
 
 The upstream Navigator app calls `/v1` with the company API key embedded in the app and `POST v1/drivers/login`; a driver token from there can read all company orders, drivers and customers. Kept for compatibility only.

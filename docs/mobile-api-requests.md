@@ -53,7 +53,7 @@ Append requests here (endpoint, why, request/response, priority). Nut forwards t
 - **Endpoint:** `GET orders/{id}/eta` → `{ distance_m, duration_s, current_waypoint }`
 - **Why:** the job screen can show "12 min · 4.1 km" like the mockup; today it shows no ETA (the old endpoint is not in `/driver/v1`).
 
-### 11. Multi-drop: stop status, recipient and chosen stop — priority: high (before multi-drop goes live)
+### 11. Multi-drop: stop status, recipient and chosen stop — priority: high (before multi-drop goes live) — DONE on the server 2026-12-06, waiting for PHP tests + deploy (see the contract)
 - **Why:** the multi-drop screens (mockups 3M/4M) read each waypoint's `complete` (or `tracking` status) to tick finished drops, and the recipient from `waypoint.customer` / `contact` (name, phone). Please confirm `GET orders/{id}` returns these per waypoint, plus `completed_at` if available (to show "delivered 10:05").
 - **Chosen stop:** the driver can pick another drop as next. The app sends `waypoint: <id>` with `GET orders/{id}/next` and `POST orders/{id}/activity`; please confirm the server applies the step to that waypoint and moves `payload.current_waypoint`. Optional: `POST orders/{id}/destination {waypoint}` so the office sees the choice before the first step.
 - **Proofs per drop:** `POST orders/{id}/proofs/signature/{waypointId}` — still to be tested (see the contract notes).

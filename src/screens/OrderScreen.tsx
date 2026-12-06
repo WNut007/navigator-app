@@ -496,8 +496,17 @@ const OrderScreen = ({ route }) => {
     const podName = { signature: tr('Signature'), photo: tr('Photo'), scan: tr('QR code'), qr_code: tr('QR code') }[podMethod] ?? podMethod;
     const stepBusy = isLoading('startOrder') || isLoading('nextOrderActivity') || isLoading('activityUpdate') || Boolean(activityLoading);
     const currentNumber = multi && currentStop?.role !== 'pickup' ? currentStop?.number : null;
+    // Multi-drop flows share one step list for every stop (e.g. enroute → delivered), so name the step by the stop
     const nextStepLabel = (step) => {
+        if (!multi) return stepLabel(step);
+        if (currentStop?.role === 'pickup') {
+            if (['enroute', 'driver_enroute'].includes(step.code)) return tr('Heading to pickup');
+            if (['arrived', 'arrived_dropoff'].includes(step.code)) return tr('Arrived at pickup');
+            if (['delivered', 'completed', 'picked_up'].includes(step.code)) return tr('Picked up');
+            return stepLabel(step);
+        }
         if (!currentNumber) return stepLabel(step);
+        if (['enroute', 'driver_enroute', 'in_transit'].includes(step.code)) return tr('Heading to stop {n}', { n: currentNumber });
         if (['arrived', 'arrived_dropoff'].includes(step.code)) return tr('Arrived at stop {n}', { n: currentNumber });
         if (['delivered', 'completed'].includes(step.code)) return tr('Delivered stop {n}', { n: currentNumber });
         return `${stepLabel(step)} · ${tr('Stop {n}', { n: currentNumber })}`;
