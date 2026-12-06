@@ -1,6 +1,9 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 
+// the first test loads the whole job screen (maps, SDK, translations): slow on CI runners
+jest.setTimeout(20000);
+
 jest.mock('react-native-i18n', () => ({ __esModule: true, default: { locale: 'en' } }));
 jest.mock('../src/utils/tr', () => ({ tr: (s, vars) => (vars ? Object.entries(vars).reduce((t, [k, v]) => t.split(`{${k}}`).join(String(v)), s) : s) }));
 
