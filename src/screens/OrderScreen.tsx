@@ -315,7 +315,8 @@ const OrderScreen = ({ route }) => {
             setLoadingOverlayMessage(tr('Updating status: {status}', { status: tr(activity._resolved_status ?? activity.status) }));
 
             try {
-                const updatedOrder = await runWithLoading(order.updateActivity({ activity, proof: proof?.id }), 'activityUpdate');
+                // the chosen stop goes with the step too; without a choice the server applies it to its current stop
+                const updatedOrder = await runWithLoading(order.updateActivity({ activity, proof: proof?.id, ...(chosenValid ? { waypoint: chosenValid } : {}) }), 'activityUpdate');
                 pendingProofRef.current = null;
                 updateOrder(updatedOrder);
                 if (activity.complete) setChosenStopId(null);
@@ -349,7 +350,7 @@ const OrderScreen = ({ route }) => {
                 activitySheetRef.current?.closeBottomSheet();
             }
         },
-        [order, destination, adapter, navigation, runWithLoading]
+        [order, destination, chosenValid, adapter, navigation, runWithLoading]
     );
 
     const completeOrder = useCallback(
@@ -474,7 +475,7 @@ const OrderScreen = ({ route }) => {
 
     const loadUpcomingSteps = useCallback(async () => {
         try {
-            const result = await order.getNextActivity({ waypoint: destination?.id });
+            const result = await order.getNextActivity(chosenValid ? { waypoint: chosenValid } : {});
             const steps = (Array.isArray(result) ? result : [result]).filter((step) => step?.code && step.code !== 'dispatched');
             setUpcomingSteps(steps);
             return steps;
@@ -483,14 +484,14 @@ const OrderScreen = ({ route }) => {
             setUpcomingSteps(null);
             return null;
         }
-    }, [order, destination]);
+    }, [order, chosenValid]);
 
     // ShipCode: the slide button takes the next step; when the order config offers several, the driver picks one
     const handleNextStep = useCallback(async () => {
         let steps = upcomingSteps;
         if (!steps?.length) {
             try {
-                const result = await runWithLoading(order.getNextActivity({ waypoint: destination?.id }), 'nextOrderActivity');
+                const result = await runWithLoading(order.getNextActivity(chosenValid ? { waypoint: chosenValid } : {}), 'nextOrderActivity');
                 steps = (Array.isArray(result) ? result : [result]).filter((step) => step?.code && step.code !== 'dispatched');
             } catch (err) {
                 console.warn('Error fetching next activity for order:', err);
@@ -507,7 +508,7 @@ const OrderScreen = ({ route }) => {
         }
         setNextActivity(steps);
         activitySheetRef.current?.openBottomSheet();
-    }, [upcomingSteps, order, destination, runWithLoading, sendOrderActivityUpdate]);
+    }, [upcomingSteps, order, chosenValid, runWithLoading, sendOrderActivityUpdate]);
 
     const currentWaypointId = order.getAttribute('payload.current_waypoint');
     useEffect(() => {

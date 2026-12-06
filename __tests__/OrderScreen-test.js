@@ -202,6 +202,20 @@ describe('OrderScreen', () => {
         await ReactTestRenderer.act(async () => renderer.root.findByProps({ testID: 'choose-stop-3' }).props.onPress());
         expect(texts(renderer)).toContain('Navigate to stop 3');
         expect(mockNext).toHaveBeenLastCalledWith({ waypoint: 'w3' });
+
+        // the step goes to the chosen stop too
+        const { Order } = require('@fleetbase/sdk');
+        mockUpdate.mockResolvedValue(new Order(multiJob));
+        await ReactTestRenderer.act(async () => {
+            renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.onAccessibilityAction();
+        });
+        expect(mockUpdate).toHaveBeenCalledWith({ activity: { code: 'arrived', status: 'Arrived' }, proof: undefined, waypoint: 'w3' });
+    });
+
+    it('lets the server pick the stop when the driver has not chosen one', async () => {
+        mockNext.mockResolvedValue([{ code: 'driver_enroute', status: 'Driver Enroute' }]);
+        await render(job());
+        expect(mockNext).toHaveBeenLastCalledWith({});
     });
 
     it('names the shared "delivered" step "Picked up" while at the pickup of a multi-drop job', async () => {
