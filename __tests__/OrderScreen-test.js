@@ -9,6 +9,7 @@ jest.mock('../src/utils/tr', () => ({ tr: (s, vars) => (vars ? Object.entries(va
 
 const mockNav = { navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn() };
 const mockNext = jest.fn();
+const mockReload = jest.fn();
 const mockUpdate = jest.fn();
 const mockStart = jest.fn();
 const mockToastError = jest.fn();
@@ -54,6 +55,9 @@ jest.mock('@fleetbase/sdk', () => {
         }
         start(...args) {
             return mockStart(...args);
+        }
+        reload(...args) {
+            return mockReload(...args);
         }
     }
     class Place {
@@ -140,6 +144,7 @@ describe('OrderScreen', () => {
         mockUpdate.mockReset();
         mockStart.mockReset();
         mockToastError.mockReset();
+        mockReload.mockReset();
     });
 
     it('shows a started job with the next step on the slide button', async () => {
@@ -242,6 +247,34 @@ describe('OrderScreen', () => {
         expect(banner).toContain('Next: stop 2 · EMQUARTIER');
         // the banner closes itself after 3 s: unmount so its timer does not outlive the test
         await ReactTestRenderer.act(async () => renderer.unmount());
+    });
+
+    it('asks the server for the next step again after a step that keeps the status (enroute → arrived)', async () => {
+        const { Order } = require('@fleetbase/sdk');
+        mockNext.mockResolvedValueOnce([{ code: 'enroute', status: 'Enroute' }]).mockResolvedValueOnce([{ code: 'arrived', status: 'Arrived' }]);
+        mockUpdate.mockResolvedValue(new Order(job()));
+        const renderer = await render(job());
+        await ReactTestRenderer.act(async () => {
+            renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.onAccessibilityAction();
+        });
+        expect(mockNext).toHaveBeenCalledTimes(2);
+        expect(renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.accessibilityLabel).toBe('Arrived at pickup');
+    });
+
+    it('reloads the job and its steps when the server refuses a step', async () => {
+        const { Order } = require('@fleetbase/sdk');
+        mockNext.mockResolvedValueOnce([{ code: 'arrived', status: 'Arrived' }]).mockResolvedValueOnce([{ code: 'driver_enroute', status: 'Driver Enroute' }]);
+        mockUpdate.mockRejectedValue(new Error('ขั้นตอนนี้ยังทำไม่ได้สำหรับออเดอร์นี้'));
+        mockReload.mockResolvedValue(new Order(job()));
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const renderer = await render(job());
+        await ReactTestRenderer.act(async () => {
+            renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.onAccessibilityAction();
+        });
+        expect(mockToastError).toHaveBeenCalled();
+        expect(mockReload).toHaveBeenCalled();
+        expect(mockNext).toHaveBeenCalledTimes(2);
+        expect(renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.accessibilityLabel).toBe('Heading to pickup');
     });
 
     it('lets the server pick the stop when the driver has not chosen one', async () => {

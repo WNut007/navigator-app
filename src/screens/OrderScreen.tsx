@@ -58,6 +58,9 @@ const OrderScreen = ({ route }) => {
     const [nextActivity, setNextActivity] = useState([]);
     // ShipCode: the next steps, loaded ahead so the slide button can name the step
     const [upcomingSteps, setUpcomingSteps] = useState(null);
+    // bumped after every step (done or refused) and on pull-to-refresh: the slider asks the server again,
+    // even when the order's status and current stop did not change (e.g. enroute → arrived at the same stop)
+    const [stepsVersion, setStepsVersion] = useState(0);
     const [loadingOverlayMessage, setLoadingOverlayMessage] = useState();
     const [isAccepting, setIsAccepting] = useState(false);
     const [showMore, setShowMore] = useState(false);
@@ -234,6 +237,7 @@ const OrderScreen = ({ route }) => {
         try {
             const reloadedOrder = await runWithLoading(order.reload(), 'isReloading');
             updateOrder(reloadedOrder);
+            setStepsVersion((value) => value + 1);
         } catch (err) {
             console.warn('Error reloading order:', err);
             toast.error(errorMessage(err, tr('Unable to load the order. Pull down to try again.')));
@@ -317,6 +321,7 @@ const OrderScreen = ({ route }) => {
                 const updatedOrder = await runWithLoading(order.updateActivity({ activity, proof: proof?.id, ...(chosenValid ? { waypoint: chosenValid } : {}) }), 'activityUpdate');
                 pendingProofRef.current = null;
                 updateOrder(updatedOrder);
+                setStepsVersion((value) => value + 1);
                 if (activity.complete) setChosenStopId(null);
                 setNextActivity([]);
                 setLoadingOverlayMessage(null);
@@ -341,6 +346,14 @@ const OrderScreen = ({ route }) => {
                     pendingProofRef.current = { code: activity.code, proof };
                 }
                 toast.error(errorMessage(err, tr('Unable to update the order status. Please try again.')));
+                // the server refused: reload the job and its steps so the slider shows what the server allows now
+                try {
+                    const reloadedOrder = await order.reload();
+                    if (reloadedOrder) updateOrder(reloadedOrder);
+                } catch (reloadError) {
+                    console.warn('Error reloading order after a refused step:', reloadError);
+                }
+                setStepsVersion((value) => value + 1);
             } finally {
                 isUpdatingActivity.current = false;
                 setActivityLoading(null);
@@ -514,7 +527,7 @@ const OrderScreen = ({ route }) => {
         if (isInProgress) {
             loadUpcomingSteps();
         }
-    }, [status, currentWaypointId, isInProgress, chosenValid]);
+    }, [status, currentWaypointId, isInProgress, chosenValid, stepsVersion]);
 
     const STAGES = [tr('Start'), tr('To pickup'), tr('To drop-off'), tr('Delivered successfully')];
     const PodIcon = podMethod === 'signature' ? Signature : podMethod === 'photo' ? Camera : QrCode;
