@@ -21,7 +21,6 @@ import OrderDocumentFiles from '../components/OrderDocumentFiles';
 import OrderProofOfDelivery from '../components/OrderProofOfDelivery';
 import OrderActivitySelect from '../components/OrderActivitySelect';
 import LoadingOverlay from '../components/LoadingOverlay';
-import DestinationChangedAlert from '../components/DestinationChangedAlert';
 import StatusTag from '../components/StatusTag';
 import SlideToConfirm from '../components/SlideToConfirm';
 import { restoreFleetbasePlace } from '../utils/location';
@@ -30,17 +29,6 @@ import { routeLine } from '../utils/route-line';
 import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
 import useBottomGap from '../hooks/use-bottom-gap';
-
-const getOrderDestination = (order, adapter) => {
-    const pickup = order.getAttribute('payload.pickup');
-    const waypoints = order.getAttribute('payload.waypoints', []) ?? [];
-    const dropoff = order.getAttribute('payload.dropoff');
-    const currentWaypoint = order.getAttribute('payload.current_waypoint');
-    const locations = [pickup, ...waypoints, dropoff].filter(Boolean);
-    const destination = locations.find((place) => place?.id === currentWaypoint) ?? locations[0];
-
-    return new Place(destination, adapter);
-};
 
 const isOldAndroid = Platform.OS === 'android' && Platform.Version <= 31;
 
@@ -85,9 +73,13 @@ const OrderScreen = ({ route }) => {
     const isMultipleWaypointOrder = (order.getAttribute('payload.waypoints', []) ?? []).length > 0;
     const showLoadingOverlay = isLoading('activityUpdate');
     // Alert destination changed state
-    const [showDestAlert, setShowDestAlert] = useState(false);
-    const [prevDest, setPrevDest] = useState<any>(null);
-    const [currDest, setCurrDest] = useState<any>(null);
+    // mockup 5D: a short green banner when a stop is finished (replaces the old "destination changed" dialog)
+    const [stopDone, setStopDone] = useState<any>(null);
+    useEffect(() => {
+        if (!stopDone) return;
+        const timer = setTimeout(() => setStopDone(null), 3000);
+        return () => clearTimeout(timer);
+    }, [stopDone]);
 
     const plain = useMemo(() => order.serialize(), [order]);
     // ShipCode: multi-drop: the stop the driver chose to go to next (in the app; sent as `waypoint` with every step)
@@ -102,6 +94,8 @@ const OrderScreen = ({ route }) => {
     const multi = useMemo(() => dropSummary(plain, chosenValid), [plain, chosenValid]);
     const stage = useMemo(() => jobStage(plain), [plain]);
     const currentStop = stops.find((stop) => stop.current) ?? stops[0];
+    const stopsRef = useRef(stops);
+    stopsRef.current = stops;
     const customer = order.getAttribute('customer');
     const entities = order.getAttribute('payload.entities', []) ?? [];
     const podMethod = order.getAttribute('pod_required') ? order.getAttribute('pod_method') : null;
@@ -308,8 +302,6 @@ const OrderScreen = ({ route }) => {
 
             setActivityLoading(activity.code);
 
-            // Track current destination
-            const previousDestination = getOrderDestination(order, adapter);
 
             isUpdatingActivity.current = true;
             setLoadingOverlayMessage(tr('Updating status: {status}', { status: tr(activity._resolved_status ?? activity.status) }));
@@ -322,7 +314,7 @@ const OrderScreen = ({ route }) => {
                 if (activity.complete) setChosenStopId(null);
                 setNextActivity([]);
                 setLoadingOverlayMessage(null);
-                toast.success(tr('Status updated: {status}', { status: tr(activity._resolved_status ?? activity.status) }));
+                if (!activity.complete) toast.success(tr('Status updated: {status}', { status: tr(activity._resolved_status ?? activity.status) }));
 
                 // ShipCode: the last step finishes the job: show the delivered screen (it offers the next job)
                 if (updatedOrder.getAttribute?.('status') === 'completed') {
@@ -330,12 +322,12 @@ const OrderScreen = ({ route }) => {
                     return;
                 }
 
-                const currentDestination = getOrderDestination(updatedOrder, adapter);
-                const shouldNotifyUserDestinationChanged = activity.complete && updatedOrder.status !== 'completed' && previousDestination?.id !== currentDestination?.id;
-                if (shouldNotifyUserDestinationChanged) {
-                    setPrevDest(previousDestination);
-                    setCurrDest(currentDestination);
-                    setShowDestAlert(true);
+                if (activity.complete) {
+                    const before = stopsRef.current ?? [];
+                    const finished = before.find((stop) => stop.place?.id === chosenValid) ?? before.find((stop) => stop.current);
+                    const after = jobStops(updatedOrder.serialize ? updatedOrder.serialize() : updatedOrder);
+                    const next = after.find((stop) => stop.current && stop.place?.id !== finished?.place?.id) ?? after.find((stop) => !stop.done && stop.place?.id !== finished?.place?.id);
+                    if (finished) setStopDone({ key: Date.now(), finished, next });
                 }
             } catch (err) {
                 console.warn('Error updating order activity:', err);
@@ -550,14 +542,6 @@ const OrderScreen = ({ route }) => {
 
     return (
         <View style={styles.flex}>
-            <DestinationChangedAlert
-                visible={showDestAlert}
-                previousDestination={prevDest}
-                currentDestination={currDest}
-                onClose={() => {
-                    setShowDestAlert(false);
-                }}
-            />
             <ScrollView
                 style={styles.flex}
                 showsVerticalScrollIndicator={false}
@@ -839,6 +823,28 @@ const OrderScreen = ({ route }) => {
                 <ArrowLeft size={24} color={BRAND.navy} weight='bold' />
             </Pressable>
 
+            {stopDone ? (
+                <Pressable key={stopDone.key} onPress={() => setStopDone(null)} style={[styles.stopDone, { top: insets.top + 74 }]} accessibilityRole='alert' testID='stop-done'>
+                    <View style={styles.stopDoneIcon}>
+                        <Check size={18} color='#fff' weight='bold' />
+                    </View>
+                    <View style={styles.flex}>
+                        <Text color='#fff' fontSize={16} fontWeight='700' numberOfLines={1}>
+                            {stopDone.finished.role === 'pickup'
+                                ? tr('Picked up · {place}', { place: stopDone.finished.place?.name ?? '' })
+                                : tr('Delivered stop {n} · {place}', { n: stopDone.finished.number, place: stopDone.finished.place?.name ?? '' })}
+                        </Text>
+                        {stopDone.next ? (
+                            <Text color={BRAND.greenSoft} fontSize={14} numberOfLines={1}>
+                                {stopDone.next.role === 'pickup'
+                                    ? tr('Next: pickup · {place}', { place: stopDone.next.place?.name ?? '' })
+                                    : tr('Next: stop {n} · {place}', { n: stopDone.next.number, place: stopDone.next.place?.name ?? '' })}
+                            </Text>
+                        ) : null}
+                    </View>
+                </Pressable>
+            ) : null}
+
             <View style={[styles.actionBar, { paddingBottom: bottomGap }]}>
                 {isOldAndroid && showLoadingOverlay && loadingOverlayMessage ? (
                     <View style={styles.inlineLoading}>
@@ -1038,6 +1044,25 @@ const styles = StyleSheet.create({
         shadowRadius: 6,
         shadowOffset: { width: 0, height: 2 },
     },
+    stopDone: {
+        position: 'absolute',
+        left: 12,
+        right: 12,
+        zIndex: 50,
+        elevation: 8,
+        backgroundColor: BRAND.green,
+        borderRadius: BRAND.radius,
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        shadowColor: BRAND.navy,
+        shadowOpacity: 0.28,
+        shadowRadius: 9,
+        shadowOffset: { width: 0, height: 6 },
+    },
+    stopDoneIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
     actionBar: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: BRAND.border, paddingHorizontal: 16, paddingTop: 12, gap: 8 },
     inlineLoading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     finished: { height: 56, borderRadius: BRAND.radius, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

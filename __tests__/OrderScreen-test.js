@@ -212,6 +212,30 @@ describe('OrderScreen', () => {
         expect(mockUpdate).toHaveBeenCalledWith({ activity: { code: 'arrived', status: 'Arrived' }, proof: undefined, waypoint: 'w3' });
     });
 
+    it('shows a short banner, not a dialog, when a drop is finished', async () => {
+        const payload = (doneCount) => ({
+            pickup: { id: 'p1', name: 'CENTRALWORLD', complete: true },
+            dropoff: null,
+            waypoints: [
+                { id: 'w1', name: 'SIAM PARAGON', complete: doneCount > 0 },
+                { id: 'w2', name: 'EMQUARTIER', complete: false },
+                { id: 'w3', name: 'ICONSIAM', complete: false },
+            ],
+            current_waypoint: null,
+        });
+        const step = { code: 'delivered', status: 'Delivered', complete: true, require_pod: false };
+        mockNext.mockResolvedValue([step]);
+        const { Order } = require('@fleetbase/sdk');
+        mockUpdate.mockResolvedValue(new Order(job({ status: 'enroute', payload: payload(1) })));
+        const renderer = await render(job({ status: 'enroute', payload: payload(0) }));
+        await ReactTestRenderer.act(async () => {
+            renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.onAccessibilityAction();
+        });
+        const banner = texts({ root: renderer.root.findByProps({ testID: 'stop-done' }) });
+        expect(banner).toContain('Delivered stop 1 · SIAM PARAGON');
+        expect(banner).toContain('Next: stop 2 · EMQUARTIER');
+    });
+
     it('lets the server pick the stop when the driver has not chosen one', async () => {
         mockNext.mockResolvedValue([{ code: 'driver_enroute', status: 'Driver Enroute' }]);
         await render(job());
