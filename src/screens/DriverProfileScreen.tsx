@@ -126,7 +126,7 @@ const DriverProfileScreen = () => {
                     onPress={() => navigation.navigate('DriverTaskTab', { screen: 'DriverOrderManagement', params: { segment: 'history' } })}
                     testID='account-history'
                 />
-                <MenuRow icon={Warning} title={tr('Report an issue')} soon />
+                <MenuRow icon={Warning} title={tr('Report an issue')} onPress={() => navigation.navigate('ReportIssue')} testID='account-report' />
                 <MenuRow icon={GasPump} title={tr('Fuel log')} soon last />
             </View>
 

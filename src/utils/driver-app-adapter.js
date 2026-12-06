@@ -180,6 +180,19 @@ export default class DriverAppAdapter extends BrowserAdapter {
             return this.routeOrder(method, id, action, subjectId, data, options);
         }
 
+        // ShipCode: issues (mobile request 6). Until the server has the endpoint, a 404/405 reads as "not available yet".
+        if (resource === 'issues' && !action) {
+            try {
+                return await this.send(method, path, data, options);
+            } catch (error) {
+                if (error?.status === 404 || error?.status === 405) {
+                    if (method === 'GET') return [];
+                    throw new FeatureNotAvailableError('Reporting an issue');
+                }
+                throw error;
+            }
+        }
+
         return this.notAvailable(method, resource);
     }
 

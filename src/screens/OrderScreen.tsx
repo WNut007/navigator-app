@@ -3,7 +3,7 @@ import { useNavigation } from '@react-navigation/native';
 import { ScrollView, RefreshControl, StyleSheet, Alert, Platform, Pressable, View, Linking, Modal } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, Spinner } from 'tamagui';
-import { ArrowLeft, NavigationArrow, Phone, User, Signature, Camera, QrCode, Package, Check, X } from 'phosphor-react-native';
+import { Warning, ArrowLeft, NavigationArrow, Phone, User, Signature, Camera, QrCode, Package, Check, X } from 'phosphor-react-native';
 import { PortalHost } from '@gorhom/portal';
 import { Order, Place } from '@fleetbase/sdk';
 import { format as formatDate } from '../utils/dates';
@@ -777,6 +777,14 @@ const OrderScreen = ({ route }) => {
                         </View>
                     ) : null}
 
+                    {!isFinished ? (
+                        <Pressable onPress={() => navigation.navigate('ReportIssue', { orderId: order.id })} style={styles.reportLink} accessibilityRole='button' testID='order-report-issue'>
+                            <Warning size={20} color={BRAND.red} />
+                            <Text color={BRAND.red} fontSize={15} fontWeight='700'>
+                                {tr('Report an issue')}
+                            </Text>
+                        </Pressable>
+                    ) : null}
                     <Pressable onPress={() => setShowMore((value) => !value)} style={styles.moreToggle} accessibilityRole='button'>
                         <Text color={BRAND.orangeText} fontSize={15} fontWeight='700'>
                             {showMore ? tr('Hide details') : tr('More details')}
@@ -984,6 +992,7 @@ const styles = StyleSheet.create({
     iconButton: { width: 48, height: 48, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: BRAND.border, alignItems: 'center', justifyContent: 'center' },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fff', borderWidth: 1, borderColor: BRAND.border, borderRadius: BRAND.radius, paddingHorizontal: 10, paddingVertical: 7 },
+    reportLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: '#F3C4C4', backgroundColor: '#fff' },
     moreToggle: { alignSelf: 'center', paddingVertical: 8 },
     more: { backgroundColor: '#fff', borderRadius: BRAND.radius, overflow: 'hidden' },
     back: {

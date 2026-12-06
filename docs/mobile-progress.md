@@ -19,6 +19,7 @@
 
 - 2026-12-06: Jobs list shows district, province and postcode after each place (mockup 3B, 168eb81).
 - 2026-12-06: Multi-drop jobs (mockups 3M/4M confirmed). List card: "{n} drops" tag, pickup struck through once picked up, the next drop with its number, numbered dots (done / now / later) and "delivered x of n". Job screen: numbered pins on the map (green done, orange now, white later), a progress bar per stop, stop list with recipient and status, full address for the current stop, "Call {name}" + "Navigate to stop n" above the slider, slider named for the stop ("Arrived at stop 2"). "Change next stop" picks another drop in the app and sends it as `waypoint` with the next/step calls (no server change; see request 11). Not tested on a real multi-drop order yet. Tests: `__tests__/OrderSteps-test.js`, `__tests__/OrderScreen-test.js`.
+- 2026-12-06: Report an issue (mockup 12 confirmed): from Account and from the job screen; type grid, related job (defaults to the job in progress), details, up to 3 photos, inline error + Try again. Sends `POST /driver/v1/issues` (request 6, not on the server yet → says "call the office"). Test: `__tests__/ReportIssue-test.js`.
 
 ## Device test data (console side, 2026-12-06)
 - Driver `driver_brh2f8rlf5` (user `user_auyccm45ww`, phone +66809619658), vehicle `vehicle_syjzhwwlcv` (QA-APP-001). Password: Nut only.
@@ -28,7 +29,8 @@
 ## Next (redesign)
 - Device test of rounds 2–4 on the CI APK.
 - Multi-drop test order from the console (pickup + 4 drops, signature POD per drop) to try 3M/4M on the phone.
-- Report an issue / Fuel log / Chat / customer tracking page: need server APIs (see `docs/mobile-api-requests.md`).
+- Report an issue: app ready, waiting for request 6 on the server.
+- Fuel log / Chat / customer tracking page: need server APIs (see `docs/mobile-api-requests.md`).
 
 ## Next (earlier list)
 1. Unregister SMS/create-account screens.

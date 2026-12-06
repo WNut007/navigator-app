@@ -31,6 +31,7 @@ import OrderScreen from '../screens/OrderScreen';
 import EntityScreen from '../screens/EntityScreen';
 import ProofOfDeliveryScreen from '../screens/ProofOfDeliveryScreen';
 import JobDoneScreen from '../screens/JobDoneScreen';
+import ReportIssueScreen from '../screens/ReportIssueScreen';
 import DriverReportScreen from '../screens/DriverReportScreen';
 import CreateIssueScreen from '../screens/CreateIssueScreen';
 import EditIssueScreen from '../screens/EditIssueScreen';
@@ -240,6 +241,10 @@ const DriverTaskTab = createNativeStackNavigator({
                     headerShown: false,
                 };
             },
+        },
+        ReportIssue: {
+            screen: ReportIssueScreen,
+            options: { headerShown: false },
         },
         JobDone: {
             screen: JobDoneScreen,
@@ -493,6 +498,10 @@ const DriverAccountTab = createNativeStackNavigator({
                     headerShown: false,
                 };
             },
+        },
+        ReportIssue: {
+            screen: ReportIssueScreen,
+            options: { headerShown: false },
         },
         DriverAccount: {
             screen: DriverAccountScreen,
