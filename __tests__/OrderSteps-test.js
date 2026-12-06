@@ -98,3 +98,22 @@ describe('multi-drop jobs', () => {
         expect(dropSummary(order())).toBeNull();
     });
 });
+
+describe('console multi-drop shape (waypoints only, first one is the pickup)', () => {
+    const wp = (id, extra = {}) => ({ id, name: id, ...extra });
+    it('reads stop 1 as the pickup and numbers the drops 1–4', () => {
+        const job = { id: 'o2', status: 'started', payload: { pickup: null, dropoff: null, waypoints: [wp('CW'), wp('SP'), wp('EM'), wp('IC'), wp('MB')] } };
+        const summary = dropSummary(job);
+        expect(summary.pickup.place.id).toBe('CW');
+        expect(summary.total).toBe(4);
+        expect(summary.drops.map((stop) => `${stop.number}${stop.place.id}`)).toEqual(['1SP', '2EM', '3IC', '4MB']);
+        expect(jobStage(job).goingTo).toBe('pickup');
+    });
+    it('counts finished drops and moves on to the next one', () => {
+        const job = { id: 'o2', status: 'started', payload: { waypoints: [wp('CW', { tracking: 'completed' }), wp('SP', { tracking: 'completed' }), wp('EM'), wp('IC'), wp('MB')] } };
+        const summary = dropSummary(job);
+        expect(summary.doneCount).toBe(1);
+        expect(summary.nextDrop.number).toBe(2);
+        expect(summary.pickup.done).toBe(true);
+    });
+});
