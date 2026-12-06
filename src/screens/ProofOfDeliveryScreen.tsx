@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from 'react';
 import { useNavigation } from '@react-navigation/native';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, YStack, Button, Input, useTheme } from 'tamagui';
 import { ArrowLeft, Flashlight, Keyboard } from 'phosphor-react-native';
@@ -14,7 +14,6 @@ import RNFS from 'react-native-fs';
 import { toast } from '../utils/toast';
 import { tr } from '../utils/tr';
 import { useTempStore } from '../contexts/TempStoreContext';
-import useDimensions from '../hooks/use-dimensions';
 import useFleetbase from '../hooks/use-fleetbase';
 import useAppTheme from '../hooks/use-app-theme';
 import QrCodeScanner from '../components/QrCodeScanner';
@@ -30,7 +29,9 @@ const ProofOfDeliveryScreen = ({ route }) => {
     const { isDarkMode } = useAppTheme();
     const { adapter } = useFleetbase();
     const { setValue } = useTempStore();
-    const { screenWidth, screenHeight } = useDimensions();
+    const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+    // ShipCode: phone turned sideways → wide signature pad (layout follows the phone's auto-rotate)
+    const isLandscape = windowWidth > windowHeight;
     const [isLoading, setIsLoading] = useState(false);
     const insets = useSafeAreaInsets();
     const [loadingOverlayMessage, setLoadingOverlayMessage] = useState(tr('Saving the proof of delivery...'));
@@ -250,8 +251,87 @@ const ProofOfDeliveryScreen = ({ route }) => {
     }
 
     if (method === 'signature') {
+        const pad = (
+            <View style={styles.pad}>
+                <SignatureCanvas
+                    ref={signatureScreenRef}
+                    onOK={handleSignatureCompleted}
+                    onEmpty={() => toast.error(tr('Ask the recipient to sign first.'))}
+                    descriptionText=''
+                    backgroundColor='white'
+                    style={styles.flex}
+                    webStyle={signatureWebStyle}
+                />
+                <Text color='#9AA4B2' fontSize={14} style={styles.padHint} pointerEvents='none'>
+                    {tr('Ask the recipient to sign inside this box')}
+                </Text>
+            </View>
+        );
+        const clearButton = (
+            <Pressable onPress={() => signatureScreenRef.current?.clearSignature()} style={[styles.clearButton, isLandscape ? styles.wide : null]} accessibilityRole='button' testID='signature-clear'>
+                <Text color={BRAND.navy} fontSize={17} fontWeight='700'>
+                    {tr('Clear')}
+                </Text>
+            </Pressable>
+        );
+        const confirmButton = (
+            <Pressable
+                onPress={() => signatureScreenRef.current?.readSignature()}
+                disabled={isLoading}
+                style={[styles.confirmButton, isLandscape ? styles.wide : null, isLoading ? { opacity: 0.7 } : null]}
+                accessibilityRole='button'
+                testID='signature-confirm'
+            >
+                <Text color='#fff' fontSize={17} fontWeight='700'>
+                    {tr('Confirm delivery')}
+                </Text>
+            </Pressable>
+        );
+        const nameInput = (compact = false) => (
+            <TextInput
+                value={recipientName}
+                onChangeText={setRecipientName}
+                placeholder={compact ? tr('Recipient name') : tr('Who received the parcel (optional)')}
+                placeholderTextColor='#9AA4B2'
+                style={[styles.input, compact ? styles.inputCompact : null]}
+                returnKeyType='done'
+                accessibilityLabel={tr('Recipient name')}
+            />
+        );
+
+        if (isLandscape) {
+            return (
+                <View style={[styles.landscape, { paddingLeft: insets.left, paddingRight: insets.right }]} testID='signature-landscape'>
+                    <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor='$white' />
+                    <View style={[styles.aside, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
+                        <View style={styles.asideTitle}>
+                            <Pressable onPress={() => navigation.goBack()} style={styles.headerButton} accessibilityRole='button' accessibilityLabel={tr('Back')}>
+                                <ArrowLeft size={22} color={BRAND.navy} weight='bold' />
+                            </Pressable>
+                            <Text color={BRAND.navy} fontSize={18} fontWeight='700' flex={1} numberOfLines={1}>
+                                {tr('Recipient signature')}
+                            </Text>
+                        </View>
+                        {placeName ? (
+                            <Text color={BRAND.textSecondary} fontSize={13} numberOfLines={1}>
+                                {tr('Deliver to {place}', { place: placeName })}
+                            </Text>
+                        ) : null}
+                        <Text color={BRAND.navy} fontSize={15} fontWeight='700' numberOfLines={1}>
+                            {trackingNumber}
+                        </Text>
+                        {nameInput(true)}
+                        <View style={styles.flex} />
+                        {clearButton}
+                        {confirmButton}
+                    </View>
+                    <View style={[styles.flex, { padding: 12, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>{pad}</View>
+                </View>
+            );
+        }
+
         return (
-            <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined} testID='signature-portrait'>
                 <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor='$white' />
                 {header(tr('Recipient signature'))}
                 <View style={styles.body}>
@@ -272,50 +352,21 @@ const ProofOfDeliveryScreen = ({ route }) => {
                         <Text color={BRAND.navy} fontSize={15} fontWeight='600'>
                             {tr('Recipient name')}
                         </Text>
-                        <TextInput
-                            value={recipientName}
-                            onChangeText={setRecipientName}
-                            placeholder={tr('Who received the parcel (optional)')}
-                            placeholderTextColor='#9AA4B2'
-                            style={styles.input}
-                            returnKeyType='done'
-                        />
+                        {nameInput()}
                     </View>
-                    <Text color={BRAND.navy} fontSize={15} fontWeight='600'>
-                        {tr('Recipient signature')}
-                    </Text>
-                    <View style={styles.pad}>
-                        <SignatureCanvas
-                            ref={signatureScreenRef}
-                            onOK={handleSignatureCompleted}
-                            onEmpty={() => toast.error(tr('Ask the recipient to sign first.'))}
-                            descriptionText=''
-                            backgroundColor='white'
-                            style={styles.flex}
-                            webStyle={signatureWebStyle}
-                        />
-                        <Text color='#9AA4B2' fontSize={14} style={styles.padHint} pointerEvents='none'>
-                            {tr('Ask the recipient to sign inside this box')}
+                    <View style={styles.padLabel}>
+                        <Text color={BRAND.navy} fontSize={15} fontWeight='600'>
+                            {tr('Recipient signature')}
+                        </Text>
+                        <Text color={BRAND.textSecondary} fontSize={13}>
+                            {tr('Turn the phone sideways for a bigger box')}
                         </Text>
                     </View>
+                    {pad}
                 </View>
                 <View style={[styles.actions, { paddingBottom: insets.bottom + 12 }]}>
-                    <Pressable onPress={() => signatureScreenRef.current?.clearSignature()} style={styles.clearButton} accessibilityRole='button' testID='signature-clear'>
-                        <Text color={BRAND.navy} fontSize={17} fontWeight='700'>
-                            {tr('Clear')}
-                        </Text>
-                    </Pressable>
-                    <Pressable
-                        onPress={() => signatureScreenRef.current?.readSignature()}
-                        disabled={isLoading}
-                        style={[styles.confirmButton, isLoading ? { opacity: 0.7 } : null]}
-                        accessibilityRole='button'
-                        testID='signature-confirm'
-                    >
-                        <Text color='#fff' fontSize={17} fontWeight='700'>
-                            {tr('Confirm delivery')}
-                        </Text>
-                    </Pressable>
+                    {clearButton}
+                    {confirmButton}
                 </View>
             </KeyboardAvoidingView>
         );
@@ -341,6 +392,12 @@ const styles = StyleSheet.create({
     actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: BRAND.border },
     clearButton: { width: 110, height: 56, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: BRAND.border, alignItems: 'center', justifyContent: 'center' },
     confirmButton: { flex: 1, height: 56, borderRadius: BRAND.radius, backgroundColor: BRAND.orange, alignItems: 'center', justifyContent: 'center' },
+    landscape: { flex: 1, flexDirection: 'row', backgroundColor: BRAND.background },
+    aside: { width: 250, backgroundColor: '#fff', borderRightWidth: 1, borderRightColor: BRAND.border, paddingHorizontal: 16, gap: 8 },
+    asideTitle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    inputCompact: { height: 44, fontSize: 15 },
+    wide: { width: '100%', flex: 0, height: 50 },
+    padLabel: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
     scanFooter: { backgroundColor: 'rgba(11,31,58,0.85)', paddingHorizontal: 16, paddingTop: 16, gap: 6 },
     scanButtons: { flexDirection: 'row', gap: 10, marginTop: 10 },
     scanButton: { flex: 1, height: 52, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.5)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },

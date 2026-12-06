@@ -15,13 +15,14 @@
 - 2026-12-06: Redesign round 3 (53f0e1d) — job screen: map on top with floating back button, tracking no. + status tag + schedule, 4-part progress bar, "going to" card with Call and Navigate with Google Maps (opens the Google Maps app turn-by-turn, web link if missing), stops timeline, customer with call, proof/items chips, notes, "more details". Bottom bar: slide to start / slide to take the next step, named in Thai; the step list opens only when the order offers several. Fix: a failed Start crashed in its error handler. Tests: `__tests__/OrderSteps-test.js`, `__tests__/OrderScreen-test.js`.
 - 2026-12-06: Redesign round 4 — signature screen (Thai, recipient name sent as the proof remark, Clear / Confirm delivery in brand colours, empty pad warns), QR scan screen (dark header, orange frame, flashlight, type the code), delivered screen after the last step (summary, Next job (n), Back to jobs), Account tab (profile card, Job history → Jobs/History, Report an issue + Fuel log marked "coming soon", language, server settings, sign out with confirm). Every `tr()` text has Thai. Test: `__tests__/AccountAndDone-test.js`.
 
+- 2026-12-06: Signature follows the phone: sideways → wide pad with the job info and buttons on the left (mockup 6b, confirmed by Nut); needs Android auto-rotate on. Turning the phone mid-signature clears the pad. Test: `__tests__/SignatureLayout-test.js`.
+
 ## Device test data (console side, 2026-12-06)
 - Driver `driver_brh2f8rlf5` (user `user_auyccm45ww`, phone +66809619658), vehicle `vehicle_syjzhwwlcv` (QA-APP-001). Password: Nut only.
 - Active orders: a `order_kwxtzup7up` (signature POD), b `order_s8ao9bx8yo` (photo POD), c `order_apbgilfl2l` (QR POD, code `DSV8669558519TH`), d `order_gywyr1znw3` (06:00 on 2026-12-07, calendar-day check). History: `order_vgdcu0j1zz`.
 - Orders a–c can be completed once; ask the console session for a fresh set to re-test.
 
 ## Next (redesign)
-- Signature in landscape: mockup board "6b" on the canvas, waiting for Nut's OK before code.
 - Device test of rounds 2–4 on the CI APK.
 - Report an issue / Fuel log / Chat / customer tracking page: need server APIs (see `docs/mobile-api-requests.md`).
 
