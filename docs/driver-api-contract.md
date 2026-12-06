@@ -52,7 +52,8 @@ The console session keeps its copy of this contract at `fleetbase/docs/driver-ap
 - The order becomes `completed` only after every drop is done (any order of drops).
 - Flow `qa-multidrop`: created → dispatched → started → enroute → delivered; `delivered` finishes the current stop, the pickup included (the app shows it as "Picked up").
 - Live API until deployed: the chosen `waypoint` is ignored (step goes to the current stop), the last drop in the list can complete the order early, `current_waypoint` is not returned, proofs are not checked. Test multi-drop in list order only.
-- Test order: `order_7ivislpijb` (DSV2901900948TH): pickup CENTRALWORLD, drops SIAM PARAGON, EMQUARTIER, ICONSIAM, THE MALL BANGKAPI, signature on each drop.
+- Test orders: `order_6htw8lqe3f` (DSV4662029274TH, console shape: 5 waypoints, stop 1 CENTRALWORLD is the pickup with no proof, then SIAM PARAGON, EMQUARTIER, ICONSIAM, THE MALL BANGKAPI with signature) — use this one. Older `order_7ivislpijb` (DSV2901900948TH, payload.pickup + 4 waypoints) is kept; the console shows it as a plain A → B order.
+- Server status 2026-12-06: multi-drop fix done and its PHP tests green, image build stopped on low memory — not deployed yet.
 
 ## Old way (do not use in our app)
 
