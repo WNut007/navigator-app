@@ -234,6 +234,8 @@ describe('OrderScreen', () => {
         const banner = texts({ root: renderer.root.findByProps({ testID: 'stop-done' }) });
         expect(banner).toContain('Delivered stop 1 · SIAM PARAGON');
         expect(banner).toContain('Next: stop 2 · EMQUARTIER');
+        // the banner closes itself after 3 s: unmount so its timer does not outlive the test
+        await ReactTestRenderer.act(async () => renderer.unmount());
     });
 
     it('lets the server pick the stop when the driver has not chosen one', async () => {
