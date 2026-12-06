@@ -65,7 +65,7 @@ Append requests here (endpoint, why, request/response, priority). Nut forwards t
 - **Why:** the job map draws straight lines between stops (Nut, 2026-12-06: "why displacement, not routing?"). Calling Google Directions from the app would need a key without Android-app restriction inside the APK and costs per call; the server already has routing (OSRM / Fleetbase route service) and can cache it per order. The same answer also feeds request 10 (time/distance to the current stop).
 - **App until then:** thin dashed straight line between pins, labelled as approximate.
 
-### 13. Item destination in the order — priority: medium
+### 13. Item destination in the order — priority: medium — LIVE 2026-12-06 (fleetops b3d57628, image 2747c23)
 - Endpoint: `GET /driver/v1/orders/{id}` (and the order list): each `payload.entities[]` item carries `destination` = the stop's place id (`payload.waypoints[].id`), or null for the whole order.
 - Why: "More details" groups items by drop ("Stop 2 · EMQUARTIER · recipient"); the stop is saved on the server but not sent, so every item lands under "Other items".
 - Also helpful on each entity: `meta.quantity` (number of pieces), `declared_value` + `currency`, `photo_url`, `weight`/`weight_unit`, `length`/`width`/`height`/`dimensions_unit`, `description`.
