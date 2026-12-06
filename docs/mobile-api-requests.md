@@ -32,7 +32,7 @@ Append requests here (endpoint, why, request/response, priority). Nut forwards t
 
 ## 2026-12-06 — from the redesign (mockups confirmed by Nut)
 
-### 6. Report an issue — priority: medium
+### 6. Report an issue — priority: medium — LIVE 2026-12-06 (fleetops f837be1c, image 0f84c6b)
 - **Endpoints:** `POST issues {order_id?, category, type, priority, report, photos?: [data URL]}`, `GET issues?page=` (the driver's own)
 - **App sends (built 2026-12-06):** `category: "driver"`; `type` one of `vehicle_breakdown` (priority high), `accident` (critical), `damaged_goods` (high), `failed_delivery` (medium), `traffic` (low), `other` (medium); `report` = the driver's text; `order_id` when tied to a job; up to 3 camera photos as JPEG data URLs (≤1280 px). Upload timeout 2 min. A 404/405 shows "not available on the server yet, call the office".
 - **Why:** Account → "Report an issue" and the job screen link open the report form (flat tyre, customer not home, damaged goods…).
