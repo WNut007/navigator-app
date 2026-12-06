@@ -5,10 +5,12 @@ import { CaretRight, PenNib, Camera, QrCode, Package } from 'phosphor-react-nati
 import StatusTag from './StatusTag';
 import { plainOrder } from '../utils/home-week';
 import { format } from '../utils/dates';
+import { shortArea } from '../utils/order-steps';
 import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
 
-const placeLine = (place) => (place ? [place.name, place.street1].filter(Boolean).join(' · ') : null);
+// ShipCode: place name + short area (district, province, postcode) on one line (mockup 3B)
+const placeLine = (place) => (place ? { name: place.name ?? place.street1 ?? '', area: place.name ? shortArea(place) : '' } : null);
 
 const POD = {
     signature: [PenNib, 'Signature'],
@@ -47,7 +49,14 @@ const JobListCard = ({ order: input, onPress }) => {
                     <View style={styles.stop}>
                         <View style={[styles.dot, { borderRadius: 5, backgroundColor: BRAND.navy }]} />
                         <Text color={BRAND.navy} fontSize={14} numberOfLines={1} flex={1}>
-                            {pickup}
+                            <Text color={BRAND.navy} fontSize={14} fontWeight='600'>
+                                {pickup.name}
+                            </Text>
+                            {pickup.area ? (
+                                <Text color={BRAND.textSecondary} fontSize={13}>
+                                    {`  · ${pickup.area}`}
+                                </Text>
+                            ) : null}
                         </Text>
                     </View>
                 ) : null}
@@ -55,7 +64,14 @@ const JobListCard = ({ order: input, onPress }) => {
                     <View style={styles.stop}>
                         <View style={[styles.dot, { borderRadius: 2, backgroundColor: BRAND.orange }]} />
                         <Text color={BRAND.navy} fontSize={14} numberOfLines={1} flex={1}>
-                            {dropoff}
+                            <Text color={BRAND.navy} fontSize={14} fontWeight='600'>
+                                {dropoff.name}
+                            </Text>
+                            {dropoff.area ? (
+                                <Text color={BRAND.textSecondary} fontSize={13}>
+                                    {`  · ${dropoff.area}`}
+                                </Text>
+                            ) : null}
                         </Text>
                     </View>
                 ) : null}

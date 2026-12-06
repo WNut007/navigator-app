@@ -1,4 +1,4 @@
-import { stepLabel, jobStops, jobStage, googleMapsLinks, phoneLink, placeAddress } from '../src/utils/order-steps';
+import { shortArea, stepLabel, jobStops, jobStage, googleMapsLinks, phoneLink, placeAddress } from '../src/utils/order-steps';
 
 jest.mock('react-native-i18n', () => ({ __esModule: true, default: { locale: 'th' } }));
 
@@ -54,5 +54,17 @@ describe('links', () => {
     it('builds a tel: link from a formatted number', () => {
         expect(phoneLink('+66 81-234-5678')).toBe('tel:+66812345678');
         expect(phoneLink('')).toBeNull();
+    });
+});
+
+describe('short area for list cards', () => {
+    it('shows district, province and postcode on one line', () => {
+        expect(shortArea({ name: 'SAMYAN MITRTOWN', street1: '944 ถ.พระราม 4', district: 'เขตปทุมวัน', city: 'ปทุมวัน', province: 'กรุงเทพฯ', postal_code: '10330' })).toBe('ปทุมวัน กรุงเทพฯ 10330');
+        expect(shortArea({ city: 'อำเภอเมืองเชียงใหม่', province: 'จังหวัดเชียงใหม่', postal_code: 50000 })).toBe('เมืองเชียงใหม่ เชียงใหม่ 50000');
+    });
+
+    it('falls back to the street when there is no area', () => {
+        expect(shortArea({ street1: '587/10 ถ.กำแพงเพชร 2' })).toBe('587/10 ถ.กำแพงเพชร 2');
+        expect(shortArea(null)).toBe('');
     });
 });

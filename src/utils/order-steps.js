@@ -98,3 +98,22 @@ export function phoneLink(phone) {
     const digits = String(phone ?? '').replace(/[^\d+]/g, '');
     return digits.length >= 6 ? `tel:${digits}` : null;
 }
+
+/**
+ * Short area for list cards: district, province, postcode ("ปทุมวัน กรุงเทพฯ 10330"). Bangkok's "แขวง/เขต"
+ * prefixes are dropped to keep it to one line. Falls back to the street when the place has no area fields.
+ */
+export function shortArea(place) {
+    if (!place) return '';
+    const clean = (value) =>
+        String(value ?? '')
+            .replace(/^(เขต|อำเภอ|อ\.|จังหวัด|จ\.)\s*/, '')
+            .trim();
+    const parts = [];
+    for (const value of [place.district, place.city, place.province]) {
+        const part = clean(value);
+        if (part && !parts.includes(part)) parts.push(part);
+    }
+    if (place.postal_code) parts.push(String(place.postal_code).trim());
+    return parts.length ? parts.join(' ') : (place.street1 ?? '');
+}
