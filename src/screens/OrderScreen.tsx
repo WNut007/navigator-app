@@ -16,9 +16,8 @@ import useSocketClusterClient from '../hooks/use-socket-cluster-client';
 import usePromiseWithLoading from '../hooks/use-promise-with-loading';
 import useFleetbase from '../hooks/use-fleetbase';
 import LiveOrderRoute from '../components/LiveOrderRoute';
-import OrderPayloadEntities from '../components/OrderPayloadEntities';
-import OrderDocumentFiles from '../components/OrderDocumentFiles';
-import OrderProofOfDelivery from '../components/OrderProofOfDelivery';
+import OrderMoreDetails, { stopName } from '../components/OrderMoreDetails';
+import { recipientFor } from '../utils/order-details';
 import OrderActivitySelect from '../components/OrderActivitySelect';
 import LoadingOverlay from '../components/LoadingOverlay';
 import StatusTag from '../components/StatusTag';
@@ -29,6 +28,12 @@ import { routeLine } from '../utils/route-line';
 import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
 import useBottomGap from '../hooks/use-bottom-gap';
+
+// two letters for the recipient avatar: first letters of the first two words, skipping Thai titles
+const initials = (name) => {
+    const words = String(name ?? '').replace(/^(คุณ|นาย|นางสาว|นาง)\s*/, '').trim().split(/\s+/).filter(Boolean);
+    return words.slice(0, 2).map((word) => Array.from(word).find((char) => !'เแโใไ'.includes(char)) ?? '').join('').toUpperCase();
+};
 
 const isOldAndroid = Platform.OS === 'android' && Platform.Version <= 31;
 
@@ -91,6 +96,7 @@ const OrderScreen = ({ route }) => {
         return chosen && !chosen.done ? chosenStopId : null;
     }, [plain, chosenStopId]);
     const stops = useMemo(() => jobStops(plain, chosenValid), [plain, chosenValid]);
+    const recipient = useMemo(() => recipientFor(order.getAttribute('customer'), stops), [order, stops]);
     const multi = useMemo(() => dropSummary(plain, chosenValid), [plain, chosenValid]);
     const stage = useMemo(() => jobStage(plain), [plain]);
     const currentStop = stops.find((stop) => stop.current) ?? stops[0];
@@ -740,24 +746,37 @@ const OrderScreen = ({ route }) => {
                     </View>
                     )}
 
-                    <View style={[styles.card, styles.customerRow]}>
-                        <View style={styles.avatar}>
-                            <User size={22} color={BRAND.navy} />
+                    {recipient ? (
+                        <View style={[styles.card, styles.customerRow]} testID='order-recipient'>
+                            <View style={styles.avatar}>
+                                {initials(recipient.name) ? (
+                                    <Text color='#fff' fontSize={16} fontWeight='700'>
+                                        {initials(recipient.name)}
+                                    </Text>
+                                ) : (
+                                    <User size={22} color='#fff' />
+                                )}
+                            </View>
+                            <View style={styles.flex}>
+                                <Text color={BRAND.textSecondary} fontSize={13} numberOfLines={1}>
+                                    {recipient.stop ? `${tr('Recipient')} · ${stopName(recipient.stop)}` : tr('Customer')}
+                                </Text>
+                                <Text color={BRAND.navy} fontSize={17} fontWeight='700' numberOfLines={1}>
+                                    {recipient.name || recipient.phone}
+                                </Text>
+                                {recipient.name && recipient.phone ? (
+                                    <Text color={BRAND.textSecondary} fontSize={14}>
+                                        {recipient.phone}
+                                    </Text>
+                                ) : null}
+                            </View>
+                            {recipient.phone ? (
+                                <Pressable style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]} onPress={() => callNumber(recipient.phone)} accessibilityRole='button' accessibilityLabel={tr('Call')}>
+                                    <Phone size={22} color={BRAND.navy} weight='bold' />
+                                </Pressable>
+                            ) : null}
                         </View>
-                        <View style={styles.flex}>
-                            <Text color={BRAND.textSecondary} fontSize={13}>
-                                {tr('Customer')}
-                            </Text>
-                            <Text color={BRAND.navy} fontSize={17} fontWeight='700' numberOfLines={1}>
-                                {customer?.name ?? tr('No customer name')}
-                            </Text>
-                        </View>
-                        {customer?.phone ? (
-                            <Pressable style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]} onPress={() => callNumber(customer.phone)} accessibilityRole='button' accessibilityLabel={tr('Call')}>
-                                <Phone size={22} color={BRAND.navy} weight='bold' />
-                            </Pressable>
-                        ) : null}
-                    </View>
+                    ) : null}
 
                     <View style={styles.chips}>
                         {podMethod ? (
@@ -803,11 +822,7 @@ const OrderScreen = ({ route }) => {
                         </Text>
                     </Pressable>
                     {showMore ? (
-                        <View style={styles.more}>
-                            <OrderProofOfDelivery order={order} />
-                            <OrderPayloadEntities order={order} onPress={({ entity, waypoint }) => navigation.navigate('Entity', { entity, waypoint })} />
-                            <OrderDocumentFiles order={order} />
-                        </View>
+                        <OrderMoreDetails order={order} stops={stops} onItemPress={({ entity, waypoint }) => navigation.navigate('Entity', { entity, waypoint })} />
                     ) : null}
                     <View style={{ height: 24 }} />
                 </View>
@@ -1022,13 +1037,12 @@ const styles = StyleSheet.create({
     modalSheet: { backgroundColor: '#fff', borderTopLeftRadius: BRAND.radius, borderTopRightRadius: BRAND.radius, padding: 16, gap: 8 },
     chooseRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 10, borderRadius: BRAND.radius, borderWidth: 1, borderColor: BRAND.border },
     customerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: BRAND.navySoft ?? '#E8EDF4', alignItems: 'center', justifyContent: 'center' },
+    avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: BRAND.navy, alignItems: 'center', justifyContent: 'center' },
     iconButton: { width: 48, height: 48, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: BRAND.border, alignItems: 'center', justifyContent: 'center' },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fff', borderWidth: 1, borderColor: BRAND.border, borderRadius: BRAND.radius, paddingHorizontal: 10, paddingVertical: 7 },
     reportLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: '#F3C4C4', backgroundColor: '#fff' },
     moreToggle: { alignSelf: 'center', paddingVertical: 8 },
-    more: { backgroundColor: '#fff', borderRadius: BRAND.radius, overflow: 'hidden' },
     back: {
         position: 'absolute',
         left: 16,

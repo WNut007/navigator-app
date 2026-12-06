@@ -97,6 +97,7 @@ for (const name of ['LiveOrderRoute', 'OrderPayloadEntities', 'OrderDocumentFile
     jest.mock(`../src/components/${name}`, () => () => null);
 }
 jest.mock('../src/components/StatusTag', () => () => null);
+jest.mock('../src/components/OrderMoreDetails', () => ({ __esModule: true, default: () => null, stopName: (stop) => (stop?.number ? `Stop ${stop.number} · ${stop.place?.name ?? ''}` : stop?.place?.name ?? '') }));
 jest.mock('../src/components/OrderActivitySelect', () => {
     const React = require('react');
     return React.forwardRef(() => null);
@@ -196,11 +197,16 @@ describe('OrderScreen', () => {
         expect(all).toContain('Delivered 1 of 3');
         expect(all).toContain('Call คุณสมหญิง');
         expect(all).toContain('Navigate to stop 2');
+        // the contact card names the recipient of the stop being worked on, not "No customer name"
+        expect(all).toContain('Recipient · Stop 2 · EMQUARTIER');
+        expect(all).not.toContain('No customer name');
         expect(renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.accessibilityLabel).toBe('Arrived at stop 2');
 
         await ReactTestRenderer.act(async () => renderer.root.findByProps({ testID: 'change-stop' }).props.onPress());
         await ReactTestRenderer.act(async () => renderer.root.findByProps({ testID: 'choose-stop-3' }).props.onPress());
         expect(texts(renderer)).toContain('Navigate to stop 3');
+        // stop 3 has no recipient: fall back to the job's customer
+        expect(texts(renderer)).toContain('Customer');
         expect(mockNext).toHaveBeenLastCalledWith({ waypoint: 'w3' });
 
         // the step goes to the chosen stop too
