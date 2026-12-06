@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { Image, Pressable, ScrollView, TextInput, Keyboard, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,7 +24,14 @@ const HeroRoute = () => (
         <G stroke='#102542' strokeWidth={6} fill='none'>
             <Path d='M-20 290H410M200 -20V40M250 380V420M-20 30L90 -20' />
         </G>
-        <Path d='M46 336H150Q170 336 182 322L222 280Q236 266 256 266H340Q352 266 352 254V244' fill='none' stroke={BRAND.orange} strokeWidth={5} strokeLinecap='round' strokeLinejoin='round' />
+        <Path
+            d='M46 336H150Q170 336 182 322L222 280Q236 266 256 266H340Q352 266 352 254V244'
+            fill='none'
+            stroke={BRAND.orange}
+            strokeWidth={5}
+            strokeLinecap='round'
+            strokeLinejoin='round'
+        />
         <Circle cx={46} cy={336} r={9} fill={BRAND.navy} stroke='#fff' strokeWidth={4} />
         <Path d='M352 240c0 0-15-14-15-26a15 15 0 0130 0c0 12-15 26-15 26z' fill={BRAND.orange} />
         <Circle cx={352} cy={214} r={5.5} fill='#fff' />
@@ -42,6 +49,16 @@ const LoginScreen = () => {
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState(null);
+    // mockup 1K: while the keyboard is up the navy hero shrinks to one bar so the password field stays visible
+    const [isKeyboardUp, setIsKeyboardUp] = useState(false);
+    useEffect(() => {
+        const shown = Keyboard.addListener('keyboardDidShow', () => setIsKeyboardUp(true));
+        const hidden = Keyboard.addListener('keyboardDidHide', () => setIsKeyboardUp(false));
+        return () => {
+            shown.remove();
+            hidden.remove();
+        };
+    }, []);
 
     const handleLogin = useCallback(async () => {
         if (isSigningIn) return;
@@ -71,29 +88,45 @@ const LoginScreen = () => {
     return (
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
             <ScrollView style={styles.flex} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps='handled' bounces={false}>
-                <View style={[styles.hero, { height: HERO_HEIGHT + insets.top }]}>
-                    <HeroRoute />
-                    <View style={[styles.brand, { paddingTop: insets.top + 56 }]}>
-                        <View style={styles.markBox}>
-                            <Image source={require('../../assets/images/shipcode-mark-white.png')} style={styles.mark} accessibilityLabel='ShipCode' />
+                {isKeyboardUp ? (
+                    <View style={[styles.compactHero, { paddingTop: insets.top + 18 }]} testID='login-hero-compact'>
+                        <View style={styles.compactMarkBox}>
+                            <Image source={require('../../assets/images/shipcode-mark-white.png')} style={styles.compactMark} accessibilityLabel='ShipCode' />
                         </View>
-                        <View style={styles.wordmarkRow}>
-                            <Text color='#fff' fontSize={36} fontWeight='700'>
-                                ShipCode
-                            </Text>
-                            <View style={styles.driverTag}>
-                                <Text color='#fff' fontSize={15} fontWeight='700' letterSpacing={1}>
-                                    DRIVER
-                                </Text>
-                            </View>
-                        </View>
-                        <Text color={BRAND.navyMuted} fontSize={16}>
-                            {tr('Jobs, deliveries and proof, all in one app')}
+                        <Text color='#fff' fontSize={24} fontWeight='700'>
+                            ShipCode
                         </Text>
+                        <View style={styles.driverTag}>
+                            <Text color='#fff' fontSize={13} fontWeight='700' letterSpacing={1}>
+                                DRIVER
+                            </Text>
+                        </View>
                     </View>
-                </View>
+                ) : (
+                    <View style={[styles.hero, { height: HERO_HEIGHT + insets.top }]}>
+                        <HeroRoute />
+                        <View style={[styles.brand, { paddingTop: insets.top + 56 }]}>
+                            <View style={styles.markBox}>
+                                <Image source={require('../../assets/images/shipcode-mark-white.png')} style={styles.mark} accessibilityLabel='ShipCode' />
+                            </View>
+                            <View style={styles.wordmarkRow}>
+                                <Text color='#fff' fontSize={36} fontWeight='700'>
+                                    ShipCode
+                                </Text>
+                                <View style={styles.driverTag}>
+                                    <Text color='#fff' fontSize={15} fontWeight='700' letterSpacing={1}>
+                                        DRIVER
+                                    </Text>
+                                </View>
+                            </View>
+                            <Text color={BRAND.navyMuted} fontSize={16}>
+                                {tr('Jobs, deliveries and proof, all in one app')}
+                            </Text>
+                        </View>
+                    </View>
+                )}
 
-                <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
+                <View style={[styles.sheet, isKeyboardUp ? styles.sheetCompact : null, { paddingBottom: insets.bottom + 20 }]}>
                     <Text color={BRAND.navy} fontSize={24} fontWeight='700'>
                         {tr('Sign in')}
                     </Text>
@@ -213,6 +246,10 @@ const styles = StyleSheet.create({
         paddingTop: 28,
         gap: 18,
     },
+    sheetCompact: { marginTop: 0, paddingTop: 22, gap: 16 },
+    compactHero: { backgroundColor: BRAND.navy, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 24, paddingBottom: 18 },
+    compactMarkBox: { width: 44, height: 44, borderRadius: BRAND.radius, backgroundColor: BRAND.orange, overflow: 'hidden' },
+    compactMark: { position: 'absolute', width: 101, height: 101, left: -29, top: -27 },
     field: { gap: 6 },
     inputBox: {
         height: 56,

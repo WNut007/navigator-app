@@ -76,6 +76,22 @@ describe('LoginScreen', () => {
 
     beforeEach(() => mockLogin.mockReset());
 
+    it('shrinks the hero to one bar while the keyboard is up', async () => {
+        const { Keyboard } = require('react-native');
+        const listeners = {};
+        const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation((event, fn) => {
+            listeners[event] = fn;
+            return { remove: () => {} };
+        });
+        const root = await render();
+        expect(root.findAllByProps({ testID: 'login-hero-compact' })).toHaveLength(0);
+        await ReactTestRenderer.act(async () => listeners.keyboardDidShow());
+        root.findByProps({ testID: 'login-hero-compact' });
+        await ReactTestRenderer.act(async () => listeners.keyboardDidHide());
+        expect(root.findAllByProps({ testID: 'login-hero-compact' })).toHaveLength(0);
+        spy.mockRestore();
+    });
+
     it('signs in with the number in +66 form', async () => {
         const root = await render();
         await type(root, 'Phone number', '080 961 9658');

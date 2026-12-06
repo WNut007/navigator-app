@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,8 @@ import { toast } from '@backpackapp-io/react-native-toast';
 import { useAuth } from '../contexts/AuthContext';
 import { useOrderManager } from '../contexts/OrderManagerContext';
 import { buildWeek, orderSummary, orderDay, plainOrder } from '../utils/home-week';
+import { nextJob, todayStats } from '../utils/home-today';
+import { NextJobCard, TodayCard } from '../components/HomeToday';
 import { format, addDays } from '../utils/dates';
 import { titleize } from '../utils/format';
 import { BRAND } from '../constants/brand';
@@ -28,11 +30,11 @@ const initials = (name) =>
 const Avatar = ({ uri, name, size }) => {
     const [failed, setFailed] = useState(false);
     if (uri && !failed) {
-        return <Image source={{ uri }} onError={() => setFailed(true)} style={{ width: size, height: size, borderRadius: BRAND.radius }} accessibilityLabel={name} />;
+        return <Image source={{ uri }} onError={() => setFailed(true)} style={{ width: size, height: size, borderRadius: size / 2 }} accessibilityLabel={name} />;
     }
     return (
-        <View style={[styles.initials, { width: size, height: size }]}>
-            <Text color={BRAND.navy} fontWeight='700' fontSize={size * 0.36}>
+        <View style={[styles.initials, { width: size, height: size, borderRadius: size / 2 }]}>
+            <Text color='#fff' fontWeight='700' fontSize={size * 0.36}>
                 {initials(name) || '?'}
             </Text>
         </View>
@@ -101,7 +103,7 @@ const DriverDashboardScreen = () => {
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
     const { driver, isOnline, toggleOnline, isUpdating } = useAuth();
-    const { allActiveOrders, isFetchingActiveOrders, reloadActiveOrders } = useOrderManager();
+    const { allActiveOrders, allRecentOrders, isFetchingActiveOrders, reloadActiveOrders, reloadRecentOrders } = useOrderManager();
     const todayKey = format(new Date(), 'yyyy-MM-dd');
     const [selectedKey, setSelectedKey] = useState(todayKey);
     const [weekAnchor, setWeekAnchor] = useState(new Date());
@@ -112,6 +114,17 @@ const DriverDashboardScreen = () => {
     const vehicle = driver?.getAttribute?.('vehicle.plate_number') ?? driver?.getAttribute?.('vehicle_name') ?? driver?.getAttribute?.('vehicle.name');
 
     const week = useMemo(() => buildWeek(weekAnchor, allActiveOrders), [weekAnchor, allActiveOrders]);
+    // finished jobs leave the active list: the recent list brings today's completed ones for the counts
+    useEffect(() => {
+        reloadRecentOrders?.({}, { setLoadingFlag: false });
+    }, [driver?.id]);
+    const current = useMemo(() => nextJob(allActiveOrders), [allActiveOrders]);
+    const stats = useMemo(() => todayStats([...(allActiveOrders ?? []), ...(allRecentOrders ?? [])], todayKey), [allActiveOrders, allRecentOrders, todayKey]);
+    const refresh = () => {
+        reloadActiveOrders();
+        reloadRecentOrders?.({}, { setLoadingFlag: false });
+    };
+
     const dayOrders = useMemo(() => (allActiveOrders ?? []).filter((order) => orderDay(order) === selectedKey), [allActiveOrders, selectedKey]);
 
     const handleToggleOnline = useCallback(async () => {
@@ -130,13 +143,21 @@ const DriverDashboardScreen = () => {
         <ScrollView
             style={{ flex: 1, backgroundColor: BRAND.background }}
             contentContainerStyle={{ paddingTop: insets.top + 12, paddingHorizontal: 16, paddingBottom: 24, gap: 14 }}
-            refreshControl={<RefreshControl refreshing={isFetchingActiveOrders} onRefresh={() => reloadActiveOrders()} colors={[BRAND.orange]} />}
+            refreshControl={<RefreshControl refreshing={isFetchingActiveOrders} onRefresh={refresh} colors={[BRAND.orange]} />}
         >
             <View style={styles.greeting}>
+                <View style={styles.logoBox}>
+                    <Image source={require('../../assets/images/shipcode-mark-white.png')} style={styles.logoMark} accessibilityLabel='ShipCode' />
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text color={BRAND.navy} fontSize={20} fontWeight='700' numberOfLines={1}>
+                        {tr('Hello {name}', { name: firstName })}
+                    </Text>
+                    <Text color={BRAND.textSecondary} fontSize={14} numberOfLines={1}>
+                        {format(new Date(), 'EEEE d MMM yyyy')}
+                    </Text>
+                </View>
                 <Avatar uri={photo} name={name} size={44} />
-                <Text flex={1} color={BRAND.navy} fontSize={20} fontWeight='700' numberOfLines={1}>
-                    {tr('Hello {name}', { name: firstName })}
-                </Text>
             </View>
 
             <View style={styles.hero}>
@@ -194,6 +215,20 @@ const DriverDashboardScreen = () => {
                 </View>
             </View>
 
+            {current ? (
+                <>
+                    <Text style={styles.sectionTitle}>{tr('Next job')}</Text>
+                    <NextJobCard job={current} vehicle={vehicle} onPress={() => openOrder(current.order)} />
+                </>
+            ) : null}
+
+            {stats.jobs.total ? (
+                <>
+                    <Text style={styles.sectionTitle}>{tr('Today')}</Text>
+                    <TodayCard stats={stats} />
+                </>
+            ) : null}
+
             <View style={styles.listHeader}>
                 <Text color={BRAND.navy} fontSize={18} fontWeight='700'>
                     {listTitle}
@@ -229,7 +264,11 @@ const DriverDashboardScreen = () => {
 
 const styles = StyleSheet.create({
     greeting: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    initials: { borderRadius: BRAND.radius, backgroundColor: '#E8EDF5', alignItems: 'center', justifyContent: 'center' },
+    initials: { backgroundColor: BRAND.navy, alignItems: 'center', justifyContent: 'center' },
+    logoBox: { width: 44, height: 44, borderRadius: BRAND.radius, backgroundColor: BRAND.orange, overflow: 'hidden' },
+    // the splash logo file has wide margins: show only the mark (same crop as the login screen, scaled)
+    logoMark: { position: 'absolute', width: 101, height: 101, left: -29, top: -27 },
+    sectionTitle: { fontFamily: 'Anuphan', fontSize: 15, fontWeight: '600', color: BRAND.textSecondary, marginBottom: -6 },
     hero: { minHeight: HERO_HEIGHT, borderRadius: BRAND.radius, overflow: 'hidden' },
     heroGlow: { position: 'absolute', right: -60, top: -60, width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(255,255,255,0.10)' },
     photoWrap: { position: 'absolute', right: 0, top: 0, width: 176, height: 192 },

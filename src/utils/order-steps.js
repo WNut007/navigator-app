@@ -66,8 +66,9 @@ export function jobStops(input, currentId = null) {
     return stops.map((stop, index) => {
         const isDrop = stop.role !== 'pickup';
         if (isDrop) dropNumber += 1;
-        const done = finished || (!notStarted && (anyTracked ? stopFinished(stop.place) : index < currentIndex));
-        return { ...stop, number: isDrop ? dropNumber : null, current: !finished && index === currentIndex, done: done && index !== currentIndex };
+        const current = !finished && index === currentIndex;
+        const done = finished || (!notStarted && !current && (anyTracked ? stopFinished(stop.place) : index < currentIndex));
+        return { ...stop, number: isDrop ? dropNumber : null, current, done };
     });
 }
 
