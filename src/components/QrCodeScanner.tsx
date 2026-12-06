@@ -73,7 +73,7 @@ export const QrCodeScanner: React.FC<QrCodeScannerProps> = ({ onScan, width = '1
     }
 
     return (
-        <View style={{ width, height }}>
+        <View style={{ width, height, flexGrow: 1 }}>
             <Camera style={StyleSheet.absoluteFill} device={device} isActive={true} codeScanner={codeScanner} torch={torch && device.hasTorch ? 'on' : 'off'} />
             <View pointerEvents='none' style={styles.overlayContainer}>
                 <View style={[styles.overlayBox, overlayStyle]} />

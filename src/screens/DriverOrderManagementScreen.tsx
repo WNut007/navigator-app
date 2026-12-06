@@ -241,7 +241,12 @@ const DriverOrderManagementScreen = () => {
             />
             <Modal visible={isScanning} animationType='slide' onRequestClose={() => setIsScanning(false)}>
                 <View style={{ flex: 1, backgroundColor: '#111827' }}>
-                    {isScanning ? <QrCodeScanner onScan={handleScan} /> : null}
+                    {/* fill the whole screen so the frame sits in the middle, not at the top under the header */}
+                    {isScanning ? (
+                        <View style={StyleSheet.absoluteFill} testID='scan-camera'>
+                            <QrCodeScanner onScan={handleScan} />
+                        </View>
+                    ) : null}
                     <View style={[styles.scanHeader, { paddingTop: insets.top + 8 }]}>
                         <Pressable onPress={() => setIsScanning(false)} style={styles.scanClose} accessibilityRole='button' accessibilityLabel={tr('Close')}>
                             <X size={24} color='#fff' />

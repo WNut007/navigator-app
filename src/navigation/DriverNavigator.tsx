@@ -1,4 +1,4 @@
-import { createStaticNavigation } from '@react-navigation/native';
+import { createStaticNavigation, getFocusedRouteNameFromRoute } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { StyleSheet, Platform } from 'react-native';
@@ -82,6 +82,8 @@ function getTabConfig(name, key, defaultValue = null) {
     return defaultValue;
 }
 
+const OWN_HEADER_SCREENS = ['ReportIssue'];
+
 function createTabScreens() {
     const tabs = toArray(navigatorConfig('driverNavigator.tabs', 'DriverDashboardTab,DriverTaskTab,DriverAccountTab'));
     const screens = {
@@ -139,9 +141,12 @@ function createTabScreens() {
         },
         DriverAccountTab: {
             screen: DriverAccountTab,
-            options: () => {
+            options: ({ route }) => {
+                // screens with their own header (Report an issue) hide the tab header: no double header and gap
+                const focused = getFocusedRouteNameFromRoute(route) ?? 'DriverProfile';
                 return {
                     tabBarLabel: tr(config('DRIVER_ACCOUNT_TAB_LABEL', 'Account')),
+                    ...(OWN_HEADER_SCREENS.includes(focused) ? { headerShown: false } : {}),
                 };
             },
         },
