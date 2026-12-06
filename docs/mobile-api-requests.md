@@ -59,3 +59,8 @@ Append requests here (endpoint, why, request/response, priority). Nut forwards t
 - **Chosen stop:** the driver can pick another drop as next. The app sends `waypoint: <id>` with `GET orders/{id}/next` and `POST orders/{id}/activity`; please confirm the server applies the step to that waypoint and moves `payload.current_waypoint`. Optional: `POST orders/{id}/destination {waypoint}` so the office sees the choice before the first step.
 - **Proofs per drop:** `POST orders/{id}/proofs/signature/{waypointId}` — still to be tested (see the contract notes).
 - **Test data:** one order with a pickup and 4 drops, signature POD on each drop.
+
+### 12. Road route for the job map — priority: medium
+- **Endpoint:** `GET orders/{id}/route` → `{ distance_m, duration_s, polyline: "<encoded polyline>" | coordinates: [[lng,lat],…], legs: [{ from_waypoint, to_waypoint, distance_m, duration_s }] }` for the stops in order (driver's position optional as the start: `?from=lat,lng`).
+- **Why:** the job map draws straight lines between stops (Nut, 2026-12-06: "why displacement, not routing?"). Calling Google Directions from the app would need a key without Android-app restriction inside the APK and costs per call; the server already has routing (OSRM / Fleetbase route service) and can cache it per order. The same answer also feeds request 10 (time/distance to the current stop).
+- **App until then:** thin dashed straight line between pins, labelled as approximate.
