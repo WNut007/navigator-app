@@ -11,6 +11,7 @@ import { config, last, first } from '../utils';
 import { formattedAddressFromPlace } from '../utils/location';
 import { toast } from '../utils/toast';
 import MapView, { Marker, Polyline } from 'react-native-maps';
+import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import MapViewDirections from 'react-native-maps-directions';
 import LocationMarker from './LocationMarker';
 import DriverMarker from './DriverMarker';
@@ -69,26 +70,29 @@ const MarkerLabel = ({ label, markerOffset, theme, icon }) => (
     </YStack>
 );
 
-// ShipCode: square numbered pin (pickup: round); green = done, orange = heading there now, white = later
+// ShipCode pins (mockup 4P): drop-shaped, tip on the stop. Green ✓ = done, orange (bigger) = heading there
+// now, white with navy edge = later; the pickup shows a box instead of a number.
+const PIN_PATH = 'M20 51C20 51 3 31 3 19a17 17 0 0134 0c0 12-17 32-17 32z';
 const StopPin = ({ stop }) => {
     const done = stop.state === 'done';
     const now = stop.state === 'now';
-    const size = now ? 30 : 24;
+    const width = now ? 44 : 34;
+    const fill = done ? '#15803D' : now ? '#F26B1D' : stop.kind === 'pickup' ? '#0B1F3A' : '#FFFFFF';
+    const edge = done || now || stop.kind === 'pickup' ? '#FFFFFF' : '#0B1F3A';
+    const ink = fill === '#FFFFFF' ? '#0B1F3A' : '#FFFFFF';
     return (
-        <YStack
-            width={size}
-            height={size}
-            borderRadius={stop.kind === 'pickup' ? size / 2 : 3}
-            alignItems='center'
-            justifyContent='center'
-            backgroundColor={done ? '#15803D' : now ? '#F26B1D' : '#FFFFFF'}
-            borderWidth={done || now ? 2.5 : 2}
-            borderColor={done || now ? '#FFFFFF' : '#0B1F3A'}
-        >
-            <Text fontSize={now ? 15 : 12} fontWeight='700' color={done || now ? '#FFFFFF' : '#0B1F3A'}>
-                {done ? '✓' : stop.label}
-            </Text>
-        </YStack>
+        <Svg width={width} height={width * 1.3} viewBox='0 0 40 52'>
+            <Path d={PIN_PATH} fill={fill} stroke={edge} strokeWidth={2.5} />
+            {done ? (
+                <Path d='M12 19l6 6 10-11' fill='none' stroke='#FFFFFF' strokeWidth={3.5} strokeLinecap='round' strokeLinejoin='round' />
+            ) : stop.kind === 'pickup' ? (
+                <Path d='M12 14l8-4 8 4v10l-8 4-8-4z M12 14l8 4 8-4 M20 18v10' fill='none' stroke={ink} strokeWidth={2.2} strokeLinejoin='round' />
+            ) : (
+                <SvgText x={20} y={25} textAnchor='middle' fontSize={17} fontWeight='700' fill={ink}>
+                    {stop.label}
+                </SvgText>
+            )}
+        </Svg>
     );
 };
 
@@ -108,6 +112,8 @@ const LiveOrderRouteMap = ({
     focusCurrentDestination = false,
     // ShipCode: numbered stops for multi-drop jobs: [{ key, coordinate, label, kind: 'pickup'|'drop', state: 'done'|'now'|'next' }]
     stops = null,
+    // ShipCode: road route through the stops from the server ([{ latitude, longitude }]); straight lines without it
+    routeCoordinates = null,
     ...props
 }) => {
     const theme = useTheme();
@@ -199,6 +205,15 @@ const LiveOrderRouteMap = ({
     const numberedStops = Array.isArray(stops) ? stops.filter((stop) => isValidCoordinate(stop?.coordinate)) : [];
     const isNumbered = numberedStops.length >= 2;
     const numberedKey = JSON.stringify(numberedStops.map((stop) => [stop.coordinate.latitude, stop.coordinate.longitude]));
+    const hasRoadRoute = isNumbered && Array.isArray(routeCoordinates) && routeCoordinates.length >= 2;
+    // Android draws a custom marker view once when tracksViewChanges is off: keep it on until the SVG has rendered
+    const [pinsDrawn, setPinsDrawn] = useState(false);
+    useEffect(() => {
+        setPinsDrawn(false);
+        const timer = setTimeout(() => setPinsDrawn(true), 800);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [JSON.stringify((stops ?? []).map((stop) => [stop?.key, stop?.state]))]);
     const hasDirectionsKey = !isNumbered && Boolean(config('GOOGLE_MAPS_API_KEY')) && String(config('GOOGLE_DIRECTIONS_ENABLED')) === 'true';
     const straightRoute = useMemo(
         () =>
@@ -289,11 +304,12 @@ const LiveOrderRouteMap = ({
                 {driverAssigned && <DriverMarker driver={driverAssigned} onMovement={focusDriver} />}
                 {isNumbered &&
                     numberedStops.map((stop) => (
-                        <Marker key={stop.key} coordinate={stop.coordinate} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false} zIndex={stop.state === 'now' ? 3 : 1}>
+                        <Marker key={stop.key} coordinate={stop.coordinate} anchor={{ x: 0.5, y: 1 }} tracksViewChanges={!pinsDrawn} zIndex={stop.state === 'now' ? 3 : stop.state === 'next' ? 2 : 1}>
                             <StopPin stop={stop} />
                         </Marker>
                     ))}
-                {isNumbered && <Polyline coordinates={straightRoute} strokeWidth={4} strokeColor='#F26B1D' />}
+                {isNumbered && hasRoadRoute && <Polyline coordinates={routeCoordinates} strokeWidth={5} strokeColor='#F26B1D' lineCap='round' lineJoin='round' />}
+                {isNumbered && !hasRoadRoute && <Polyline coordinates={straightRoute} strokeWidth={2} strokeColor='#F26B1D' lineDashPattern={[10, 8]} />}
                 {!isNumbered && start && origin && start?.id !== 'driver' && (
                     <Marker coordinate={origin} centerOffset={markerOffset}>
                         <MarkerLabel icon={start?.id === 'driver' ? faTruck : null} label={formattedAddressFromPlace(start)} markerOffset={markerOffset} theme={theme} />

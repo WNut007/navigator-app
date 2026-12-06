@@ -275,6 +275,16 @@ export default class DriverAppAdapter extends BrowserAdapter {
                 return this.updateActivity(id, started.code, data, options);
             }
 
+            case 'route':
+                // mobile request 12: road route through the stops. Until the server has it, no line (the map
+                // falls back to straight lines) instead of an error.
+                try {
+                    return await this.send('GET', `orders/${id}/route`, data?.from ? { from: data.from } : {}, options);
+                } catch (error) {
+                    if (error?.status === 404 || error?.status === 405 || error?.status === 501) return null;
+                    throw error;
+                }
+
             case 'capture-signature':
                 return this.send('POST', `orders/${id}/proofs/signature${subject}`, { signature: data?.signature, remarks: data?.remarks }, options);
 

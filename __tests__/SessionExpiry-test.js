@@ -59,6 +59,15 @@ describe('session expiry (401) on /driver/v1', () => {
         expect(expired).not.toHaveBeenCalled();
     });
 
+    it('asks for the road route and treats a missing endpoint as no route', async () => {
+        global.fetch.mockResolvedValueOnce(jsonResponse(200, { coordinates: [[100.5, 13.7], [100.6, 13.8]] }));
+        await expect(adapter.get('orders/order_1/route')).resolves.toEqual({ coordinates: [[100.5, 13.7], [100.6, 13.8]] });
+        expect(String(global.fetch.mock.calls[0][0])).toContain('/driver/v1/orders/order_1/route');
+        global.fetch.mockResolvedValueOnce(jsonResponse(404, { message: 'Not found' }));
+        await expect(adapter.get('orders/order_1/route')).resolves.toBeNull();
+        expect(expired).not.toHaveBeenCalled();
+    });
+
     it('does nothing when no driver is signed in', async () => {
         mockStoredToken = undefined;
         adapter = new DriverAppAdapter({ host: 'https://tms.example' });

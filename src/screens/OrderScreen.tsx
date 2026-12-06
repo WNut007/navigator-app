@@ -26,6 +26,7 @@ import StatusTag from '../components/StatusTag';
 import SlideToConfirm from '../components/SlideToConfirm';
 import { restoreFleetbasePlace } from '../utils/location';
 import { jobStops, jobStage, dropSummary, shortArea, stepLabel, placeAddress, googleMapsLinks, phoneLink } from '../utils/order-steps';
+import { routeLine } from '../utils/route-line';
 import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
 import useBottomGap from '../hooks/use-bottom-gap';
@@ -120,10 +121,10 @@ const OrderScreen = ({ route }) => {
         return new Place(destination, adapter);
     }, [order, adapter, stops]);
 
-    // Numbered pins for multi-drop jobs
+    // Pins for every stop (mockup 4P): pickup box, numbered drops; green done, orange now, white later
     const mapStops = useMemo(() => {
-        if (!multi) return null;
-        return multi.stops.map((stop, index) => {
+        if (stops.length < 2) return null;
+        return stops.map((stop, index) => {
             let coordinate = null;
             try {
                 const [latitude, longitude] = getCoordinates(new Place(stop.place, adapter));
@@ -139,7 +140,30 @@ const OrderScreen = ({ route }) => {
                 state: stop.done ? 'done' : stop.current ? 'now' : 'next',
             };
         });
-    }, [multi, adapter]);
+    }, [stops, adapter]);
+
+    // Road route through the stops from the server (request 12); null → the map draws straight lines
+    const [routeCoords, setRouteCoords] = useState(null);
+    const stopsKey = (mapStops ?? []).map((stop) => stop.key).join(',');
+    useEffect(() => {
+        let alive = true;
+        if (!order?.id || !adapter?.get || (mapStops ?? []).length < 2) {
+            setRouteCoords(null);
+            return;
+        }
+        adapter
+            .get(`orders/${order.id}/route`)
+            .then((response) => alive && setRouteCoords(routeLine(response)))
+            .catch((err) => {
+                // decoration only: keep the straight lines, no toast
+                console.warn('Route not loaded:', err?.message ?? err);
+                if (alive) setRouteCoords(null);
+            });
+        return () => {
+            alive = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [order?.id, stopsKey, adapter]);
 
     const waypointsInProgress = useMemo(() => {
         const waypoints = order.getAttribute('payload.waypoints', []) ?? [];
@@ -549,6 +573,7 @@ const OrderScreen = ({ route }) => {
                         focusCurrentDestination={isMultipleWaypointOrder && !multi}
                         currentDestination={destination}
                         stops={mapStops}
+                        routeCoordinates={routeCoords}
                     />
                 </View>
 
