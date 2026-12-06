@@ -56,8 +56,9 @@ export function proofRows(proofs = [], stops = []) {
     (Array.isArray(proofs) ? proofs : []).forEach((proof) => {
         if (!proof) return;
         const kind = proofKind(proof);
-        const subject = proof.subject_uuid ?? proof.subject_id ?? proof.subject?.id ?? proof.waypoint ?? null;
-        const stop = stopFor(subject, stops);
+        // `stop` is the stop's place id (payload.waypoints[].id); subject_uuid is an internal record id
+        const subject = proof.stop ?? proof.waypoint ?? proof.subject_id ?? proof.subject?.id ?? proof.subject_uuid ?? null;
+        const stop = stopFor(subject, stops) ?? stopFor(proof.subject_uuid, stops);
         const image = kind === 'signature' ? proof.raw ?? proof.url : kind === 'photo' ? proof.url ?? proof.raw : null;
         const remarks = text(proof.remarks);
         const note = remarks && !DEFAULT_REMARKS.test(remarks) ? remarks : '';

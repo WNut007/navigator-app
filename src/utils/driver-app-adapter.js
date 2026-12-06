@@ -285,6 +285,16 @@ export default class DriverAppAdapter extends BrowserAdapter {
                     throw error;
                 }
 
+            case 'proofs':
+                // GET orders/{id}/proofs[/{stop place id}]: proofs captured on the job, each with `stop`
+                if (method !== 'GET') return this.notAvailable(method, 'orders/proofs');
+                try {
+                    return await this.send('GET', `orders/${id}/proofs${subject}`, {}, options);
+                } catch (error) {
+                    if (error?.status === 404 || error?.status === 405) return [];
+                    throw error;
+                }
+
             case 'capture-signature':
                 return this.send('POST', `orders/${id}/proofs/signature${subject}`, { signature: data?.signature, remarks: data?.remarks }, options);
 

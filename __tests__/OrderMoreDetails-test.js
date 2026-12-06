@@ -34,7 +34,7 @@ jest.setTimeout(20000);
 
 describe('OrderMoreDetails', () => {
     it('shows proofs, items by stop and files', async () => {
-        mockGet.mockResolvedValue([{ id: 'pr1', remarks: 'Verified by Signature', raw: 'data:image/png;base64,AA', subject_uuid: 'w1', created_at: '2026-12-06T03:05:00Z' }]);
+        mockGet.mockResolvedValue([{ id: 'pr1', remarks: 'Verified by Signature', raw: 'data:image/png;base64,AA', stop: 'w1', subject_uuid: 'wp-internal-1', created_at: '2026-12-06T03:05:00Z' }]);
         let renderer;
         await ReactTestRenderer.act(async () => {
             renderer = ReactTestRenderer.create(<OrderMoreDetails order={order} stops={stops} />);

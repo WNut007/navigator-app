@@ -42,7 +42,7 @@ login → orders (own only) → next → `started` → `arrived_port` (customer 
 - Order statuses/steps come from the order config, so new flows (customs, multi-stop) need no app change: always render `next`.
 - Not covered yet: SMS login (needs an SMS provider), push notifications (Firebase), live socket updates (socket auth to be enabled), multi-stop subject ids for proofs (`/{subjectId}`) — to test with a multi-drop order.
 
-## Multi-drop (console report 2026-12-06 — code ready, NOT deployed yet)
+## Multi-drop (live since 2026-12-06, API image fleetbase/fleetbase-api:d222425, fleetops 5f89bd11)
 
 The console session keeps its copy of this contract at `fleetbase/docs/driver-api-contract.md`; this file mirrors what the app relies on.
 
@@ -51,9 +51,12 @@ The console session keeps its copy of this contract at `fleetbase/docs/driver-ap
 - Proofs per drop: `POST orders/{id}/proofs/signature/{waypointId}`; the pickup never needs a per-stop proof.
 - The order becomes `completed` only after every drop is done (any order of drops).
 - Flow `qa-multidrop`: created → dispatched → started → enroute → delivered; `delivered` finishes the current stop, the pickup included (the app shows it as "Picked up").
-- Live API until deployed: the chosen `waypoint` is ignored (step goes to the current stop), the last drop in the list can complete the order early, `current_waypoint` is not returned, proofs are not checked. Test multi-drop in list order only.
+- Live (checked by the console 2026-12-06 on order_6htw8lqe3f): `payload.current_waypoint` returned; the pickup goes first, then drops in any order, `current_waypoint` follows; signature proofs per drop; the order completes after its last stop. Two steps at one stop within the same second no longer confuse the current step (5f89bd11).
+- `GET orders/{id}/proofs[/{stop place id}]` → list of proofs; `stop` = the stop's place id (`payload.waypoints[].id`), `subject_uuid` is an internal record id the app does not use.
+- `GET orders/{id}/route` → `{provider, road, distance_m, duration_s, polyline (precision 5, null for a straight-line estimate), coordinates [[lng,lat]…], from, stops[{id, sequence, type, name, complete, coordinates}], legs[{index, from, to, distance_m, duration_s}], warnings, computed_at}`. The app draws the road line only when `road` is true.
+- Gap: payload entities do not include their `destination` stop yet (request 13), so items are not grouped by stop.
 - Test orders: `order_6htw8lqe3f` (DSV4662029274TH, console shape: 5 waypoints, stop 1 CENTRALWORLD is the pickup with no proof, then SIAM PARAGON, EMQUARTIER, ICONSIAM, THE MALL BANGKAPI with signature) — use this one. Older `order_7ivislpijb` (DSV2901900948TH, payload.pickup + 4 waypoints) is kept; the console shows it as a plain A → B order.
-- Server status 2026-12-06: multi-drop fix done and its PHP tests green, image build stopped on low memory — not deployed yet.
+- Server status 2026-12-06: deployed (see header). Rollback images :6926f96, then :85b450c. Test order reset to dispatched with every stop not done, 3 items (drops 2–4) and 2 files (PDF + JPEG).
 
 ## Old way (do not use in our app)
 

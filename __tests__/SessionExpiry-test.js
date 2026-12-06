@@ -59,6 +59,18 @@ describe('session expiry (401) on /driver/v1', () => {
         expect(expired).not.toHaveBeenCalled();
     });
 
+    it('loads the proofs of a job (all, or one stop)', async () => {
+        const proof = { id: 'proof_1', stop: 'place_w2', subject_uuid: 'x' };
+        global.fetch.mockResolvedValueOnce(jsonResponse(200, [proof]));
+        await expect(adapter.get('orders/order_1/proofs')).resolves.toEqual([proof]);
+        expect(String(global.fetch.mock.calls[0][0])).toContain('/driver/v1/orders/order_1/proofs');
+        global.fetch.mockResolvedValueOnce(jsonResponse(200, []));
+        await adapter.get('orders/order_1/proofs/place_w2');
+        expect(String(global.fetch.mock.calls[1][0])).toContain('/driver/v1/orders/order_1/proofs/place_w2');
+        global.fetch.mockResolvedValueOnce(jsonResponse(404, { message: 'Not found' }));
+        await expect(adapter.get('orders/order_1/proofs')).resolves.toEqual([]);
+    });
+
     it('asks for the road route and treats a missing endpoint as no route', async () => {
         global.fetch.mockResolvedValueOnce(jsonResponse(200, { coordinates: [[100.5, 13.7], [100.6, 13.8]] }));
         await expect(adapter.get('orders/order_1/route')).resolves.toEqual({ coordinates: [[100.5, 13.7], [100.6, 13.8]] });

@@ -54,13 +54,19 @@ Append requests here (endpoint, why, request/response, priority). Nut forwards t
 - **Endpoint:** `GET orders/{id}/eta` → `{ distance_m, duration_s, current_waypoint }`
 - **Why:** the job screen can show "12 min · 4.1 km" like the mockup; today it shows no ETA (the old endpoint is not in `/driver/v1`).
 
-### 11. Multi-drop: stop status, recipient and chosen stop — priority: high (before multi-drop goes live) — DONE on the server 2026-12-06, waiting for PHP tests + deploy (see the contract)
+### 11. Multi-drop: stop status, recipient and chosen stop — priority: high — LIVE 2026-12-06 (fleetops 5f89bd11)
 - **Why:** the multi-drop screens (mockups 3M/4M) read each waypoint's `complete` (or `tracking` status) to tick finished drops, and the recipient from `waypoint.customer` / `contact` (name, phone). Please confirm `GET orders/{id}` returns these per waypoint, plus `completed_at` if available (to show "delivered 10:05").
 - **Chosen stop:** the driver can pick another drop as next. The app sends `waypoint: <id>` with `GET orders/{id}/next` and `POST orders/{id}/activity`; please confirm the server applies the step to that waypoint and moves `payload.current_waypoint`. Optional: `POST orders/{id}/destination {waypoint}` so the office sees the choice before the first step.
 - **Proofs per drop:** `POST orders/{id}/proofs/signature/{waypointId}` — still to be tested (see the contract notes).
 - **Test data:** one order with a pickup and 4 drops, signature POD on each drop.
 
-### 12. Road route for the job map — priority: medium — built on the console (fleetops fed73fd7, branch feat/driver-route), not deployed yet; app side ready, waiting for the confirmed JSON shape
+### 12. Road route for the job map — priority: medium — LIVE 2026-12-06 (Valhalla; shape in the contract), app reads `polyline`/`coordinates`, skips `road: false`
 - **Endpoint:** `GET orders/{id}/route` → `{ distance_m, duration_s, polyline: "<encoded polyline>" | coordinates: [[lng,lat],…], legs: [{ from_waypoint, to_waypoint, distance_m, duration_s }] }` for the stops in order (driver's position optional as the start: `?from=lat,lng`).
 - **Why:** the job map draws straight lines between stops (Nut, 2026-12-06: "why displacement, not routing?"). Calling Google Directions from the app would need a key without Android-app restriction inside the APK and costs per call; the server already has routing (OSRM / Fleetbase route service) and can cache it per order. The same answer also feeds request 10 (time/distance to the current stop).
 - **App until then:** thin dashed straight line between pins, labelled as approximate.
+
+### 13. Item destination in the order — priority: medium
+- Endpoint: `GET /driver/v1/orders/{id}` (and the order list): each `payload.entities[]` item carries `destination` = the stop's place id (`payload.waypoints[].id`), or null for the whole order.
+- Why: "More details" groups items by drop ("Stop 2 · EMQUARTIER · recipient"); the stop is saved on the server but not sent, so every item lands under "Other items".
+- Also helpful on each entity: `meta.quantity` (number of pieces), `declared_value` + `currency`, `photo_url`, `weight`/`weight_unit`, `length`/`width`/`height`/`dimensions_unit`, `description`.
+- App side: ready (`src/utils/order-details.js` `itemGroups`).

@@ -29,4 +29,10 @@ describe('road route for the job map', () => {
         expect(routeLine({ coordinates: [[0, 0], [100.5, 13.7]] })).toBeNull();
         expect(routeLine({ polyline: '' })).toBeNull();
     });
+
+    it('reads the live server shape and skips a straight-line estimate', () => {
+        const live = { order: 'order_1', provider: 'valhalla', road: true, polyline: '_p~iF~ps|U_ulLnnqC_mqNvxq`@', coordinates: [[100.537, 13.745], [100.539, 13.746]], distance_m: 42547 };
+        expect(routeLine(live)).toHaveLength(3);
+        expect(routeLine({ ...live, road: false, polyline: null })).toBeNull();
+    });
 });

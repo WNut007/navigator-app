@@ -38,6 +38,8 @@ const fromPairs = (pairs) => (Array.isArray(pairs) ? pairs.filter((pair) => Arra
 export function routeLine(response) {
     const body = response?.data && !Array.isArray(response.data) ? response.data : response;
     if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+    // `road: false` is a straight-line estimate: the map draws its own dashed line instead
+    if (body.road === false) return null;
     const geometry = body.geometry ?? body.route?.geometry;
     let points = [];
     if (typeof body.polyline6 === 'string') points = decodePolyline(body.polyline6, 6);

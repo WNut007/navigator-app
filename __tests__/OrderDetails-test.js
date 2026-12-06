@@ -28,8 +28,8 @@ describe('proofRows', () => {
         const rows = proofRows(
             [
                 { id: 'pr1', remarks: 'Verified by Signature', raw: 'data:image/png;base64,AA', subject_uuid: 'u-w1', created_at: '2026-12-06T03:05:00Z' },
-                { id: 'pr2', remarks: 'Verified by Photo', url: 'https://x/1.jpg', subject_uuid: 'w2' },
-                { id: 'pr3', remarks: 'Left at room 1205', url: 'https://x/2.jpg', type: 'photo', subject_uuid: 'w2' },
+                { id: 'pr2', remarks: 'Verified by Photo', url: 'https://x/1.jpg', stop: 'w2', subject_uuid: 'wp-internal-2' },
+                { id: 'pr3', remarks: 'Left at room 1205', url: 'https://x/2.jpg', type: 'photo', stop: 'w2', subject_uuid: 'wp-internal-2' },
                 { id: 'pr4', remarks: 'Verified by Scan', raw: 'DSV4662029274TH-3', subject_uuid: 'u-w3' },
             ],
             multi
