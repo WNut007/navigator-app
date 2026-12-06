@@ -28,6 +28,7 @@ import { restoreFleetbasePlace } from '../utils/location';
 import { jobStops, jobStage, dropSummary, shortArea, stepLabel, placeAddress, googleMapsLinks, phoneLink } from '../utils/order-steps';
 import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
+import useBottomGap from '../hooks/use-bottom-gap';
 
 const getOrderDestination = (order, adapter) => {
     const pickup = order.getAttribute('payload.pickup');
@@ -51,6 +52,7 @@ const OrderScreen = ({ route }) => {
     const params = route.params || {};
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
+    const bottomGap = useBottomGap();
     const { adapter } = useFleetbase();
     const { driver } = useAuth();
     const { listen } = useSocketClusterClient();
@@ -811,7 +813,7 @@ const OrderScreen = ({ route }) => {
                 <ArrowLeft size={24} color={BRAND.navy} weight='bold' />
             </Pressable>
 
-            <View style={[styles.actionBar, { paddingBottom: insets.bottom + 12 }]}>
+            <View style={[styles.actionBar, { paddingBottom: bottomGap }]}>
                 {isOldAndroid && showLoadingOverlay && loadingOverlayMessage ? (
                     <View style={styles.inlineLoading}>
                         <Spinner color={BRAND.orange} />

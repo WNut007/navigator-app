@@ -230,11 +230,12 @@ const DriverDashboardScreen = () => {
 const styles = StyleSheet.create({
     greeting: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     initials: { borderRadius: BRAND.radius, backgroundColor: '#E8EDF5', alignItems: 'center', justifyContent: 'center' },
-    hero: { height: HERO_HEIGHT, borderRadius: BRAND.radius, overflow: 'hidden' },
+    hero: { minHeight: HERO_HEIGHT, borderRadius: BRAND.radius, overflow: 'hidden' },
     heroGlow: { position: 'absolute', right: -60, top: -60, width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(255,255,255,0.10)' },
     photoWrap: { position: 'absolute', right: 0, top: 0, width: 176, height: 192 },
     photo: { width: '100%', height: '100%', resizeMode: 'cover' },
-    heroText: { position: 'absolute', left: 16, top: 18, right: 16, gap: 8, alignItems: 'flex-start' },
+    // text and week strip flow down the card, so a long name (2 lines) pushes the week down instead of under it
+    heroText: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 14, gap: 8, alignItems: 'flex-start' },
     onlineTag: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -249,10 +250,9 @@ const styles = StyleSheet.create({
     onlineDot: { width: 8, height: 8, borderRadius: 4 },
     // frosted glass look without a native blur: works the same on every Android phone
     glass: {
-        position: 'absolute',
-        left: 10,
-        right: 10,
-        bottom: 10,
+        marginTop: 'auto',
+        marginHorizontal: 10,
+        marginBottom: 10,
         padding: 10,
         gap: 8,
         borderRadius: BRAND.radius,

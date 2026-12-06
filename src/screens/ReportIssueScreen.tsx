@@ -11,6 +11,7 @@ import useFleetbase from '../hooks/use-fleetbase';
 import { plainOrder } from '../utils/home-week';
 import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
+import useBottomGap from '../hooks/use-bottom-gap';
 
 // What the driver can report (mockup 12). Accidents go to the office as high priority.
 export const ISSUE_TYPES = [
@@ -39,6 +40,7 @@ const trackingOf = (order) => order?.tracking_number?.tracking_number ?? order?.
 const ReportIssueScreen = ({ route }) => {
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
+    const bottomGap = useBottomGap();
     const { adapter } = useFleetbase();
     const { allActiveOrders = [] } = useOrderManager();
     const activeJobs = useMemo(() => (allActiveOrders ?? []).map(plainOrder).filter((order) => order?.id), [allActiveOrders]);
@@ -170,7 +172,7 @@ const ReportIssueScreen = ({ route }) => {
                 ) : null}
             </ScrollView>
 
-            <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
+            <View style={[styles.footer, { paddingBottom: bottomGap }]}>
                 <Pressable onPress={send} disabled={isSending} style={[styles.submit, isSending ? { opacity: 0.75 } : null]} accessibilityRole='button' testID='issue-send'>
                     {isSending ? <Spinner color='#fff' /> : null}
                     <Text color='#fff' fontSize={18} fontWeight='700'>

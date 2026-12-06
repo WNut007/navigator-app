@@ -9,6 +9,7 @@ import { plainOrder } from '../utils/home-week';
 import { format } from '../utils/dates';
 import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
+import useBottomGap from '../hooks/use-bottom-gap';
 
 const POD_NAMES = { signature: 'Signature', photo: 'Photo', scan: 'QR code', qr_code: 'QR code' };
 
@@ -18,6 +19,7 @@ const POD_NAMES = { signature: 'Signature', photo: 'Photo', scan: 'QR code', qr_
 const JobDoneScreen = ({ route }) => {
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
+    const bottomGap = useBottomGap();
     const { allActiveOrders = [] } = useOrderManager();
     const order = route.params?.order ?? {};
     const proofMethod = route.params?.proofMethod ?? (order.pod_required ? order.pod_method : null);
@@ -41,7 +43,7 @@ const JobDoneScreen = ({ route }) => {
     };
 
     return (
-        <View style={[styles.page, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 16 }]}>
+        <View style={[styles.page, { paddingTop: insets.top + 40, paddingBottom: bottomGap }]}>
             <View style={styles.center}>
                 <CheckCircle size={96} color={BRAND.green} weight='fill' />
                 <Text color={BRAND.navy} fontSize={30} fontWeight='700'>

@@ -13,6 +13,7 @@ import { isNone, resizePhoto } from '../utils';
 import RNFS from 'react-native-fs';
 import { toast } from '../utils/toast';
 import { tr } from '../utils/tr';
+import useBottomGap from '../hooks/use-bottom-gap';
 import { useTempStore } from '../contexts/TempStoreContext';
 import useFleetbase from '../hooks/use-fleetbase';
 import useAppTheme from '../hooks/use-app-theme';
@@ -34,6 +35,7 @@ const ProofOfDeliveryScreen = ({ route }) => {
     const isLandscape = windowWidth > windowHeight;
     const [isLoading, setIsLoading] = useState(false);
     const insets = useSafeAreaInsets();
+    const bottomGap = useBottomGap();
     const [loadingOverlayMessage, setLoadingOverlayMessage] = useState(tr('Saving the proof of delivery...'));
     const [recipientName, setRecipientName] = useState('');
     const [torch, setTorch] = useState(false);
@@ -209,7 +211,7 @@ const ProofOfDeliveryScreen = ({ route }) => {
                 <View style={StyleSheet.absoluteFill} pointerEvents='box-none'>
                     {header(tr('Scan the QR on the parcel'), undefined, true)}
                     <View style={styles.flex} pointerEvents='none' />
-                    <View style={[styles.scanFooter, { paddingBottom: insets.bottom + 20 }]}>
+                    <View style={[styles.scanFooter, { paddingBottom: bottomGap + 8 }]}>
                         <Text color='#fff' fontSize={17} fontWeight='600' textAlign='center'>
                             {tr('Fit the QR on the parcel inside the frame')}
                         </Text>
@@ -303,7 +305,7 @@ const ProofOfDeliveryScreen = ({ route }) => {
             return (
                 <View style={[styles.landscape, { paddingLeft: insets.left, paddingRight: insets.right }]} testID='signature-landscape'>
                     <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor='$white' />
-                    <View style={[styles.aside, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
+                    <View style={[styles.aside, { paddingTop: insets.top + 12, paddingBottom: bottomGap }]}>
                         <View style={styles.asideTitle}>
                             <Pressable onPress={() => navigation.goBack()} style={styles.headerButton} accessibilityRole='button' accessibilityLabel={tr('Back')}>
                                 <ArrowLeft size={22} color={BRAND.navy} weight='bold' />
@@ -325,7 +327,7 @@ const ProofOfDeliveryScreen = ({ route }) => {
                         {clearButton}
                         {confirmButton}
                     </View>
-                    <View style={[styles.flex, { padding: 12, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>{pad}</View>
+                    <View style={[styles.flex, { padding: 12, paddingTop: insets.top + 12, paddingBottom: bottomGap }]}>{pad}</View>
                 </View>
             );
         }
@@ -364,7 +366,7 @@ const ProofOfDeliveryScreen = ({ route }) => {
                     </View>
                     {pad}
                 </View>
-                <View style={[styles.actions, { paddingBottom: insets.bottom + 12 }]}>
+                <View style={[styles.actions, { paddingBottom: bottomGap }]}>
                     {clearButton}
                     {confirmButton}
                 </View>
