@@ -69,6 +69,29 @@ const MarkerLabel = ({ label, markerOffset, theme, icon }) => (
     </YStack>
 );
 
+// ShipCode: square numbered pin (pickup: round); green = done, orange = heading there now, white = later
+const StopPin = ({ stop }) => {
+    const done = stop.state === 'done';
+    const now = stop.state === 'now';
+    const size = now ? 30 : 24;
+    return (
+        <YStack
+            width={size}
+            height={size}
+            borderRadius={stop.kind === 'pickup' ? size / 2 : 3}
+            alignItems='center'
+            justifyContent='center'
+            backgroundColor={done ? '#15803D' : now ? '#F26B1D' : '#FFFFFF'}
+            borderWidth={done || now ? 2.5 : 2}
+            borderColor={done || now ? '#FFFFFF' : '#0B1F3A'}
+        >
+            <Text fontSize={now ? 15 : 12} fontWeight='700' color={done || now ? '#FFFFFF' : '#0B1F3A'}>
+                {done ? '✓' : stop.label}
+            </Text>
+        </YStack>
+    );
+};
+
 const LiveOrderRouteMap = ({
     children,
     order,
@@ -83,6 +106,8 @@ const LiveOrderRouteMap = ({
     edgePaddingRight = 50,
     scrollEnabled = true,
     focusCurrentDestination = false,
+    // ShipCode: numbered stops for multi-drop jobs: [{ key, coordinate, label, kind: 'pickup'|'drop', state: 'done'|'now'|'next' }]
+    stops = null,
     ...props
 }) => {
     const theme = useTheme();
@@ -171,11 +196,17 @@ const LiveOrderRouteMap = ({
     // is free). ShipCode's key only enables the Maps SDK, so directions are off unless explicitly
     // enabled; without them draw a dashed straight line between the stops (road routes from our
     // own OSRM later). A directions call without access retries forever and re-renders the screen.
-    const hasDirectionsKey = Boolean(config('GOOGLE_MAPS_API_KEY')) && String(config('GOOGLE_DIRECTIONS_ENABLED')) === 'true';
+    const numberedStops = Array.isArray(stops) ? stops.filter((stop) => isValidCoordinate(stop?.coordinate)) : [];
+    const isNumbered = numberedStops.length >= 2;
+    const numberedKey = JSON.stringify(numberedStops.map((stop) => [stop.coordinate.latitude, stop.coordinate.longitude]));
+    const hasDirectionsKey = !isNumbered && Boolean(config('GOOGLE_MAPS_API_KEY')) && String(config('GOOGLE_DIRECTIONS_ENABLED')) === 'true';
     const straightRoute = useMemo(
-        () => [origin, ...middleWaypoints.map(({ coordinate }) => coordinate), destination].filter(Boolean),
+        () =>
+            isNumbered
+                ? numberedStops.map((stop) => ({ latitude: Number(stop.coordinate.latitude), longitude: Number(stop.coordinate.longitude) }))
+                : [origin, ...middleWaypoints.map(({ coordinate }) => coordinate), destination].filter(Boolean),
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [JSON.stringify(origin), JSON.stringify(destination), middleWaypoints.length]
+        [JSON.stringify(origin), JSON.stringify(destination), middleWaypoints.length, numberedKey]
     );
 
     const fitToRoute = ({ coordinates }) => {
@@ -256,26 +287,33 @@ const LiveOrderRouteMap = ({
                 {...mapViewProps}
             >
                 {driverAssigned && <DriverMarker driver={driverAssigned} onMovement={focusDriver} />}
-                {start && origin && start?.id !== 'driver' && (
+                {isNumbered &&
+                    numberedStops.map((stop) => (
+                        <Marker key={stop.key} coordinate={stop.coordinate} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false} zIndex={stop.state === 'now' ? 3 : 1}>
+                            <StopPin stop={stop} />
+                        </Marker>
+                    ))}
+                {isNumbered && <Polyline coordinates={straightRoute} strokeWidth={4} strokeColor='#F26B1D' />}
+                {!isNumbered && start && origin && start?.id !== 'driver' && (
                     <Marker coordinate={origin} centerOffset={markerOffset}>
                         <MarkerLabel icon={start?.id === 'driver' ? faTruck : null} label={formattedAddressFromPlace(start)} markerOffset={markerOffset} theme={theme} />
                         <LocationMarker size={markerSize} />
                     </Marker>
                 )}
-                {middleWaypoints.map((waypoint, idx) => (
+                {!isNumbered && middleWaypoints.map((waypoint, idx) => (
                     <Marker key={waypoint.id || idx} coordinate={waypoint.coordinate} centerOffset={markerOffset}>
                         <MarkerLabel label={waypoint.address} markerOffset={markerOffset} theme={theme} />
                         <LocationMarker size={markerSize} />
                     </Marker>
                 ))}
-                {destination && (
+                {!isNumbered && destination && (
                     <Marker coordinate={destination} centerOffset={markerOffset}>
                         <MarkerLabel label={formattedAddressFromPlace(end)} markerOffset={{ width: 0, height: 5 }} theme={theme} />
                         <LocationMarker size={markerSize} />
                     </Marker>
                 )}
 
-                {origin && destination && !hasDirectionsKey && <Polyline coordinates={straightRoute} strokeWidth={3} strokeColor={theme['$blue-500'].val} lineDashPattern={[8, 6]} />}
+                {!isNumbered && origin && destination && !hasDirectionsKey && <Polyline coordinates={straightRoute} strokeWidth={3} strokeColor={theme['$blue-500'].val} lineDashPattern={[8, 6]} />}
 
                 {origin && destination && hasDirectionsKey && (
                     <MapViewDirections

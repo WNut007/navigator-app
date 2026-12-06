@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigation } from '@react-navigation/native';
-import { ScrollView, RefreshControl, StyleSheet, Alert, Platform, Pressable, View, Linking } from 'react-native';
+import { ScrollView, RefreshControl, StyleSheet, Alert, Platform, Pressable, View, Linking, Modal } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, Spinner } from 'tamagui';
 import { ArrowLeft, NavigationArrow, Phone, User, Signature, Camera, QrCode, Package, Check, X } from 'phosphor-react-native';
@@ -19,14 +19,13 @@ import LiveOrderRoute from '../components/LiveOrderRoute';
 import OrderPayloadEntities from '../components/OrderPayloadEntities';
 import OrderDocumentFiles from '../components/OrderDocumentFiles';
 import OrderProofOfDelivery from '../components/OrderProofOfDelivery';
-import CurrentDestinationSelect from '../components/CurrentDestinationSelect';
 import OrderActivitySelect from '../components/OrderActivitySelect';
 import LoadingOverlay from '../components/LoadingOverlay';
 import DestinationChangedAlert from '../components/DestinationChangedAlert';
 import StatusTag from '../components/StatusTag';
 import SlideToConfirm from '../components/SlideToConfirm';
 import { restoreFleetbasePlace } from '../utils/location';
-import { jobStops, jobStage, stepLabel, placeAddress, googleMapsLinks, phoneLink } from '../utils/order-steps';
+import { jobStops, jobStage, dropSummary, shortArea, stepLabel, placeAddress, googleMapsLinks, phoneLink } from '../utils/order-steps';
 import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
 
@@ -88,7 +87,16 @@ const OrderScreen = ({ route }) => {
     const [currDest, setCurrDest] = useState<any>(null);
 
     const plain = useMemo(() => order.serialize(), [order]);
-    const stops = useMemo(() => jobStops(plain), [plain]);
+    // ShipCode: multi-drop: the stop the driver chose to go to next (in the app; sent as `waypoint` with every step)
+    const [chosenStopId, setChosenStopId] = useState(null);
+    const [isChoosingStop, setIsChoosingStop] = useState(false);
+    const chosenValid = useMemo(() => {
+        if (!chosenStopId) return null;
+        const chosen = jobStops(plain, chosenStopId).find((stop) => stop.place?.id === chosenStopId);
+        return chosen && !chosen.done ? chosenStopId : null;
+    }, [plain, chosenStopId]);
+    const stops = useMemo(() => jobStops(plain, chosenValid), [plain, chosenValid]);
+    const multi = useMemo(() => dropSummary(plain, chosenValid), [plain, chosenValid]);
     const stage = useMemo(() => jobStage(plain), [plain]);
     const currentStop = stops.find((stop) => stop.current) ?? stops[0];
     const customer = order.getAttribute('customer');
@@ -102,12 +110,34 @@ const OrderScreen = ({ route }) => {
         const pickup = order.getAttribute('payload.pickup');
         const waypoints = order.getAttribute('payload.waypoints', []) ?? [];
         const dropoff = order.getAttribute('payload.dropoff');
-        const currentWaypoint = order.getAttribute('payload.current_waypoint');
         const locations = [pickup, ...waypoints, dropoff].filter(Boolean);
-        const destination = locations.find((place) => place?.id === currentWaypoint) ?? locations[0];
+        // the stop marked current (the driver's choice, the server's current waypoint, or the first unfinished one)
+        const currentId = stops.find((stop) => stop.current)?.place?.id ?? order.getAttribute('payload.current_waypoint');
+        const destination = locations.find((place) => place?.id === currentId) ?? locations[0];
 
         return new Place(destination, adapter);
-    }, [order, adapter]);
+    }, [order, adapter, stops]);
+
+    // Numbered pins for multi-drop jobs
+    const mapStops = useMemo(() => {
+        if (!multi) return null;
+        return multi.stops.map((stop, index) => {
+            let coordinate = null;
+            try {
+                const [latitude, longitude] = getCoordinates(new Place(stop.place, adapter));
+                coordinate = { latitude: Number(latitude), longitude: Number(longitude) };
+            } catch (err) {
+                coordinate = null;
+            }
+            return {
+                key: stop.place?.id ?? String(index),
+                coordinate,
+                label: stop.role === 'pickup' ? '' : String(stop.number),
+                kind: stop.role === 'pickup' ? 'pickup' : 'drop',
+                state: stop.done ? 'done' : stop.current ? 'now' : 'next',
+            };
+        });
+    }, [multi, adapter]);
 
     const waypointsInProgress = useMemo(() => {
         const waypoints = order.getAttribute('payload.waypoints', []) ?? [];
@@ -262,6 +292,7 @@ const OrderScreen = ({ route }) => {
                 const updatedOrder = await runWithLoading(order.updateActivity({ activity, proof: proof?.id }), 'activityUpdate');
                 pendingProofRef.current = null;
                 updateOrder(updatedOrder);
+                if (activity.complete) setChosenStopId(null);
                 setNextActivity([]);
                 setLoadingOverlayMessage(null);
                 toast.success(tr('Status updated: {status}', { status: tr(activity._resolved_status ?? activity.status) }));
@@ -458,19 +489,28 @@ const OrderScreen = ({ route }) => {
         if (isInProgress) {
             loadUpcomingSteps();
         }
-    }, [status, currentWaypointId, isInProgress]);
+    }, [status, currentWaypointId, isInProgress, chosenValid]);
 
     const STAGES = [tr('Start'), tr('To pickup'), tr('To drop-off'), tr('Delivered successfully')];
     const PodIcon = podMethod === 'signature' ? Signature : podMethod === 'photo' ? Camera : QrCode;
     const podName = { signature: tr('Signature'), photo: tr('Photo'), scan: tr('QR code'), qr_code: tr('QR code') }[podMethod] ?? podMethod;
     const stepBusy = isLoading('startOrder') || isLoading('nextOrderActivity') || isLoading('activityUpdate') || Boolean(activityLoading);
+    const currentNumber = multi && currentStop?.role !== 'pickup' ? currentStop?.number : null;
+    const nextStepLabel = (step) => {
+        if (!currentNumber) return stepLabel(step);
+        if (['arrived', 'arrived_dropoff'].includes(step.code)) return tr('Arrived at stop {n}', { n: currentNumber });
+        if (['delivered', 'completed'].includes(step.code)) return tr('Delivered stop {n}', { n: currentNumber });
+        return `${stepLabel(step)} · ${tr('Stop {n}', { n: currentNumber })}`;
+    };
     const slideLabel = isNotStarted
         ? tr('Slide to start the job')
         : upcomingSteps?.length === 1
-          ? stepLabel(upcomingSteps[0])
+          ? nextStepLabel(upcomingSteps[0])
           : tr('Slide to update status');
+    const remainingDrops = multi ? multi.drops.filter((stop) => !stop.done) : [];
     const currentPlace = currentStop?.place;
-    const stopPhone = currentPlace?.phone ?? (currentStop?.role === 'dropoff' ? customer?.phone : null);
+    const recipientOf = (place) => place?.customer?.name ?? place?.contact?.name ?? place?.owner?.name ?? null;
+    const stopPhone = currentPlace?.phone ?? currentPlace?.customer?.phone ?? currentPlace?.contact?.phone ?? (currentStop?.role === 'dropoff' ? customer?.phone : null);
 
     return (
         <View style={styles.flex}>
@@ -495,8 +535,9 @@ const OrderScreen = ({ route }) => {
                         edgePaddingBottom={40}
                         edgePaddingLeft={40}
                         edgePaddingRight={40}
-                        focusCurrentDestination={isMultipleWaypointOrder}
+                        focusCurrentDestination={isMultipleWaypointOrder && !multi}
                         currentDestination={destination}
+                        stops={mapStops}
                     />
                 </View>
 
@@ -513,7 +554,29 @@ const OrderScreen = ({ route }) => {
                         </Text>
                     ) : null}
 
-                    {(isInProgress || status === 'completed') && (
+                    {multi && (isInProgress || status === 'completed') ? (
+                        <View style={{ gap: 6 }} testID='multi-progress'>
+                            <View style={styles.stages}>
+                                {multi.stops.map((stop, index) => (
+                                    <View key={stop.place?.id ?? index} style={[styles.stageBar, styles.flex, { backgroundColor: stop.done ? BRAND.green : stop.current ? BRAND.orange : BRAND.border }]} />
+                                ))}
+                            </View>
+                            <View style={styles.multiInfo}>
+                                <Text color={BRAND.textSecondary} fontSize={13} flex={1} numberOfLines={1}>
+                                    {[multi.pickup?.done ? tr('Picked up') : null, tr('Delivered {done} of {total}', { done: multi.doneCount, total: multi.total })].filter(Boolean).join(' · ')}
+                                </Text>
+                                {isInProgress && remainingDrops.length > 1 ? (
+                                    <Pressable onPress={() => setIsChoosingStop(true)} accessibilityRole='button' testID='change-stop' hitSlop={8}>
+                                        <Text color={BRAND.orangeText} fontSize={13} fontWeight='700'>
+                                            {tr('Change next stop')}
+                                        </Text>
+                                    </Pressable>
+                                ) : null}
+                            </View>
+                        </View>
+                    ) : null}
+
+                    {!multi && (isInProgress || status === 'completed') && (
                         <View style={styles.stages}>
                             {STAGES.map((label, index) => (
                                 <View key={label} style={styles.stage}>
@@ -536,7 +599,7 @@ const OrderScreen = ({ route }) => {
                         </View>
                     )}
 
-                    {isInProgress && currentPlace ? (
+                    {isInProgress && currentPlace && !multi ? (
                         <View style={styles.nowCard}>
                             <Text color={BRAND.orangeText} fontSize={14} fontWeight='700'>
                                 {currentStop.role === 'dropoff' ? tr('Going to deliver at') : currentStop.role === 'pickup' ? tr('Going to pick up at') : tr('Going to')}
@@ -569,16 +632,58 @@ const OrderScreen = ({ route }) => {
                         </View>
                     ) : null}
 
-                    {isMultipleWaypointOrder && !isIncomingAdhoc && isInProgress ? (
-                        <CurrentDestinationSelect
-                            destination={destination}
-                            waypoints={waypointsInProgress}
-                            onChange={setOrderDestination}
-                            isLoading={isLoading('setOrderDestination')}
-                            snapTo='80%'
-                        />
-                    ) : null}
-
+                    {multi ? (
+                        <View style={[styles.card, { paddingVertical: 6 }]} testID='multi-stops'>
+                            {multi.stops.map((stop, index) => {
+                                const isNow = stop.current && isInProgress;
+                                const person = recipientOf(stop.place);
+                                const role = stop.role === 'pickup' ? tr('Pick up') : tr('Drop off');
+                                return (
+                                    <View key={stop.place?.id ?? index} style={[styles.multiStop, isNow ? styles.multiStopNow : null]}>
+                                        <View
+                                            style={[
+                                                styles.stopMark,
+                                                stop.role === 'pickup' ? { borderRadius: 11 } : null,
+                                                stop.done ? styles.dropDone : isNow ? styles.dropNow : styles.dropLater,
+                                            ]}
+                                        >
+                                            {stop.done ? (
+                                                <Check size={13} color='#fff' weight='bold' />
+                                            ) : (
+                                                <Text fontSize={13} fontWeight='700' color={isNow ? '#fff' : BRAND.textSecondary}>
+                                                    {stop.number ?? ''}
+                                                </Text>
+                                            )}
+                                        </View>
+                                        <View style={styles.flex}>
+                                            <View style={styles.multiInfo}>
+                                                <Text color={BRAND.textSecondary} fontSize={13} flex={1} numberOfLines={1}>
+                                                    {person ? `${role} · ${person}` : role}
+                                                </Text>
+                                                {stop.done ? (
+                                                    <Text color={BRAND.green} fontSize={13} fontWeight='700'>
+                                                        {stop.role === 'pickup' ? tr('Picked up') : tr('Delivered')}
+                                                    </Text>
+                                                ) : isNow ? (
+                                                    <Text color={BRAND.orangeText} fontSize={13} fontWeight='700'>
+                                                        {tr('Now')}
+                                                    </Text>
+                                                ) : null}
+                                            </View>
+                                            <Text color={stop.done ? BRAND.textSecondary : BRAND.navy} fontSize={16} fontWeight='700'>
+                                                {stop.place?.name ?? stop.place?.street1 ?? '-'}
+                                            </Text>
+                                            {!stop.done ? (
+                                                <Text color={BRAND.textSecondary} fontSize={13}>
+                                                    {isNow ? placeAddress(stop.place) : shortArea(stop.place)}
+                                                </Text>
+                                            ) : null}
+                                        </View>
+                                    </View>
+                                );
+                            })}
+                        </View>
+                    ) : (
                     <View style={styles.card}>
                         {stops.map((stop, index) => {
                             const last = index === stops.length - 1;
@@ -612,6 +717,7 @@ const OrderScreen = ({ route }) => {
                             );
                         })}
                     </View>
+                    )}
 
                     <View style={[styles.card, styles.customerRow]}>
                         <View style={styles.avatar}>
@@ -715,7 +821,30 @@ const OrderScreen = ({ route }) => {
                 ) : isNotStarted ? (
                     <SlideToConfirm label={slideLabel} onConfirm={() => startOrder()} loading={isLoading('startOrder')} />
                 ) : isInProgress ? (
-                    <SlideToConfirm label={slideLabel} onConfirm={handleNextStep} loading={stepBusy} />
+                    <>
+                        {multi && currentPlace ? (
+                            <View style={[styles.row, { marginTop: 0 }]}>
+                                <Pressable
+                                    style={({ pressed }) => [styles.outlineButton, { height: 46, maxWidth: '45%' }, pressed && styles.pressed]}
+                                    onPress={() => callNumber(stopPhone)}
+                                    accessibilityRole='button'
+                                    testID='call-stop'
+                                >
+                                    <Phone size={18} color={BRAND.navy} weight='bold' />
+                                    <Text color={BRAND.navy} fontSize={15} fontWeight='700' numberOfLines={1} flexShrink={1}>
+                                        {recipientOf(currentPlace) ? tr('Call {name}', { name: recipientOf(currentPlace) }) : tr('Call')}
+                                    </Text>
+                                </Pressable>
+                                <Pressable style={({ pressed }) => [styles.navButton, { height: 46 }, pressed && styles.pressed]} onPress={openGoogleMaps} accessibilityRole='button' testID='open-google-maps'>
+                                    <NavigationArrow size={18} color='#fff' weight='fill' />
+                                    <Text color='#fff' fontSize={15} fontWeight='700' numberOfLines={1}>
+                                        {currentNumber ? tr('Navigate to stop {n}', { n: currentNumber }) : tr('Navigate to pickup')}
+                                    </Text>
+                                </Pressable>
+                            </View>
+                        ) : null}
+                        <SlideToConfirm label={slideLabel} onConfirm={handleNextStep} loading={stepBusy} />
+                    </>
                 ) : status === 'completed' ? (
                     <View style={[styles.finished, { backgroundColor: BRAND.greenSoft }]}>
                         <Check size={22} color={BRAND.green} weight='bold' />
@@ -733,6 +862,41 @@ const OrderScreen = ({ route }) => {
                 ) : null}
             </View>
 
+            <Modal visible={isChoosingStop} transparent animationType='fade' onRequestClose={() => setIsChoosingStop(false)}>
+                <Pressable style={styles.modalBackdrop} onPress={() => setIsChoosingStop(false)}>
+                    <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 16 }]}>
+                        <Text color={BRAND.navy} fontSize={19} fontWeight='700'>
+                            {tr('Which stop next?')}
+                        </Text>
+                        {remainingDrops.map((stop) => (
+                            <Pressable
+                                key={stop.place?.id ?? stop.number}
+                                onPress={() => {
+                                    setChosenStopId(stop.place?.id ?? null);
+                                    setIsChoosingStop(false);
+                                }}
+                                style={({ pressed }) => [styles.chooseRow, stop.current ? styles.multiStopNow : null, pressed && styles.pressed]}
+                                accessibilityRole='button'
+                                testID={`choose-stop-${stop.number}`}
+                            >
+                                <View style={[styles.stopMark, stop.current ? styles.dropNow : styles.dropLater]}>
+                                    <Text fontSize={13} fontWeight='700' color={stop.current ? '#fff' : BRAND.textSecondary}>
+                                        {stop.number}
+                                    </Text>
+                                </View>
+                                <View style={styles.flex}>
+                                    <Text color={BRAND.navy} fontSize={16} fontWeight='700' numberOfLines={1}>
+                                        {stop.place?.name ?? stop.place?.street1}
+                                    </Text>
+                                    <Text color={BRAND.textSecondary} fontSize={13} numberOfLines={1}>
+                                        {[recipientOf(stop.place), shortArea(stop.place)].filter(Boolean).join(' · ')}
+                                    </Text>
+                                </View>
+                            </Pressable>
+                        ))}
+                    </View>
+                </Pressable>
+            </Modal>
             {isOldAndroid ? null : <LoadingOverlay text={loadingOverlayMessage} visible={showLoadingOverlay} spinnerColor='$white' textColor='$white' />}
             <OrderActivitySelect
                 ref={activitySheetRef}
@@ -796,6 +960,16 @@ const styles = StyleSheet.create({
     roundDot: { width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
     squareDot: { width: 16, height: 16, borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
     railLine: { flex: 1, width: 2, backgroundColor: BRAND.border, marginTop: 4 },
+    multiInfo: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    multiStop: { flexDirection: 'row', gap: 10, paddingVertical: 8 },
+    multiStopNow: { backgroundColor: BRAND.orangeSoft, marginHorizontal: -10, paddingHorizontal: 10, borderRadius: BRAND.radius },
+    stopMark: { width: 22, height: 22, borderRadius: 2, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+    dropDone: { backgroundColor: BRAND.green },
+    dropNow: { backgroundColor: BRAND.orange },
+    dropLater: { backgroundColor: '#fff', borderWidth: 1.5, borderColor: BRAND.navyMuted },
+    modalBackdrop: { flex: 1, backgroundColor: 'rgba(11,31,58,0.45)', justifyContent: 'flex-end' },
+    modalSheet: { backgroundColor: '#fff', borderTopLeftRadius: BRAND.radius, borderTopRightRadius: BRAND.radius, padding: 16, gap: 8 },
+    chooseRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 10, borderRadius: BRAND.radius, borderWidth: 1, borderColor: BRAND.border },
     customerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: BRAND.navySoft ?? '#E8EDF4', alignItems: 'center', justifyContent: 'center' },
     iconButton: { width: 48, height: 48, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: BRAND.border, alignItems: 'center', justifyContent: 'center' },

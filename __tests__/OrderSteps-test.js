@@ -1,4 +1,4 @@
-import { shortArea, stepLabel, jobStops, jobStage, googleMapsLinks, phoneLink, placeAddress } from '../src/utils/order-steps';
+import { dropSummary, shortArea, stepLabel, jobStops, jobStage, googleMapsLinks, phoneLink, placeAddress } from '../src/utils/order-steps';
 
 jest.mock('react-native-i18n', () => ({ __esModule: true, default: { locale: 'th' } }));
 
@@ -66,5 +66,35 @@ describe('short area for list cards', () => {
     it('falls back to the street when there is no area', () => {
         expect(shortArea({ street1: '587/10 ถ.กำแพงเพชร 2' })).toBe('587/10 ถ.กำแพงเพชร 2');
         expect(shortArea(null)).toBe('');
+    });
+});
+
+describe('multi-drop jobs', () => {
+    const drop = (id, name, extra = {}) => ({ id, name, ...extra });
+    const multiOrder = (waypoints, extra = {}) => ({ id: 'm1', status: 'started', payload: { pickup: { id: 'p', name: 'CENTRAL WORLD', complete: true }, dropoff: null, waypoints, current_waypoint: null }, ...extra });
+
+    it('numbers the drops and finds the next one from the stop status', () => {
+        const order = multiOrder([drop('w1', 'SIAM PARAGON', { complete: true }), drop('w2', 'EMQUARTIER', { complete: false }), drop('w3', 'ICONSIAM'), drop('w4', 'THE MALL')]);
+        const summary = dropSummary(order);
+        expect(summary.total).toBe(4);
+        expect(summary.doneCount).toBe(1);
+        expect(summary.pickup.done).toBe(true);
+        expect(summary.nextDrop.place.name).toBe('EMQUARTIER');
+        expect(summary.nextDrop.number).toBe(2);
+        expect(summary.drops.map((d) => d.number)).toEqual([1, 2, 3, 4]);
+    });
+
+    it('follows the stop the driver chose', () => {
+        const order = multiOrder([drop('w1', 'A', { complete: true }), drop('w2', 'B'), drop('w3', 'C')]);
+        expect(dropSummary(order, 'w3').nextDrop.place.name).toBe('C');
+    });
+
+    it('uses the tracking status of a stop', () => {
+        const order = multiOrder([drop('w1', 'A', { tracking: 'COMPLETED' }), drop('w2', 'B', { tracking: 'DISPATCHED' })]);
+        expect(dropSummary(order).doneCount).toBe(1);
+    });
+
+    it('is null for a plain A to B job', () => {
+        expect(dropSummary(order())).toBeNull();
     });
 });

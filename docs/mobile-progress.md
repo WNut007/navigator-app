@@ -17,6 +17,9 @@
 
 - 2026-12-06: Signature follows the phone: sideways → wide pad with the job info and buttons on the left (mockup 6b, confirmed by Nut); needs Android auto-rotate on. Turning the phone mid-signature clears the pad. Test: `__tests__/SignatureLayout-test.js`.
 
+- 2026-12-06: Jobs list shows district, province and postcode after each place (mockup 3B, 168eb81).
+- 2026-12-06: Multi-drop jobs (mockups 3M/4M confirmed). List card: "{n} drops" tag, pickup struck through once picked up, the next drop with its number, numbered dots (done / now / later) and "delivered x of n". Job screen: numbered pins on the map (green done, orange now, white later), a progress bar per stop, stop list with recipient and status, full address for the current stop, "Call {name}" + "Navigate to stop n" above the slider, slider named for the stop ("Arrived at stop 2"). "Change next stop" picks another drop in the app and sends it as `waypoint` with the next/step calls (no server change; see request 11). Not tested on a real multi-drop order yet. Tests: `__tests__/OrderSteps-test.js`, `__tests__/OrderScreen-test.js`.
+
 ## Device test data (console side, 2026-12-06)
 - Driver `driver_brh2f8rlf5` (user `user_auyccm45ww`, phone +66809619658), vehicle `vehicle_syjzhwwlcv` (QA-APP-001). Password: Nut only.
 - Active orders: a `order_kwxtzup7up` (signature POD), b `order_s8ao9bx8yo` (photo POD), c `order_apbgilfl2l` (QR POD, code `DSV8669558519TH`), d `order_gywyr1znw3` (06:00 on 2026-12-07, calendar-day check). History: `order_vgdcu0j1zz`.
@@ -24,6 +27,7 @@
 
 ## Next (redesign)
 - Device test of rounds 2–4 on the CI APK.
+- Multi-drop test order from the console (pickup + 4 drops, signature POD per drop) to try 3M/4M on the phone.
 - Report an issue / Fuel log / Chat / customer tracking page: need server APIs (see `docs/mobile-api-requests.md`).
 
 ## Next (earlier list)

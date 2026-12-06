@@ -174,6 +174,33 @@ describe('OrderScreen', () => {
         expect(mockNav.replace).toHaveBeenCalledWith('JobDone', expect.objectContaining({ order: expect.objectContaining({ status: 'completed' }) }));
     });
 
+    it('shows numbered drops, lets the driver pick the next one and names the step', async () => {
+        const multiJob = job({
+            payload: {
+                pickup: { id: 'p1', name: 'CENTRAL WORLD', complete: true, location: { coordinates: [100.54, 13.74] } },
+                dropoff: null,
+                waypoints: [
+                    { id: 'w1', name: 'SIAM PARAGON', complete: true, location: { coordinates: [100.53, 13.74] } },
+                    { id: 'w2', name: 'EMQUARTIER', complete: false, customer: { name: 'คุณสมหญิง', phone: '0812345678' }, location: { coordinates: [100.56, 13.73] } },
+                    { id: 'w3', name: 'ICONSIAM', complete: false, location: { coordinates: [100.51, 13.72] } },
+                ],
+                current_waypoint: null,
+            },
+        });
+        mockNext.mockResolvedValue([{ code: 'arrived', status: 'Arrived' }]);
+        const renderer = await render(multiJob);
+        const all = texts(renderer);
+        expect(all).toContain('Delivered 1 of 3');
+        expect(all).toContain('Call คุณสมหญิง');
+        expect(all).toContain('Navigate to stop 2');
+        expect(renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.accessibilityLabel).toBe('Arrived at stop 2');
+
+        await ReactTestRenderer.act(async () => renderer.root.findByProps({ testID: 'change-stop' }).props.onPress());
+        await ReactTestRenderer.act(async () => renderer.root.findByProps({ testID: 'choose-stop-3' }).props.onPress());
+        expect(texts(renderer)).toContain('Navigate to stop 3');
+        expect(mockNext).toHaveBeenLastCalledWith({ waypoint: 'w3' });
+    });
+
     it('offers to start a dispatched job', async () => {
         mockStart.mockRejectedValue(new Error('server down'));
         const renderer = await render(job({ status: 'dispatched' }));
@@ -191,5 +218,35 @@ describe('OrderScreen', () => {
         const renderer = await render(job({ status: 'completed' }));
         expect(texts(renderer)).toContain('Job delivered');
         expect(renderer.root.findAllByProps({ testID: 'slide-to-confirm' }).length).toBe(0);
+    });
+});
+
+describe('JobListCard multi-drop', () => {
+    it('shows the drop count, the next drop and numbered dots', async () => {
+        const JobListCard = require('../src/components/JobListCard').default;
+        const order = {
+            id: 'm1',
+            status: 'started',
+            tracking_number: { tracking_number: 'DSV5521907364TH' },
+            payload: {
+                pickup: { id: 'p', name: 'CENTRAL WORLD', complete: true },
+                waypoints: [
+                    { id: 'w1', name: 'SIAM PARAGON', complete: true },
+                    { id: 'w2', name: 'EMQUARTIER', complete: false, district: 'วัฒนา', province: 'กรุงเทพฯ', postal_code: '10110' },
+                    { id: 'w3', name: 'ICONSIAM', complete: false },
+                    { id: 'w4', name: 'THE MALL BANGKAPI', complete: false },
+                ],
+            },
+        };
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<JobListCard order={order} onPress={() => {}} />);
+        });
+        const all = texts(renderer);
+        expect(all).toContain('4 drops');
+        expect(all).toContain('EMQUARTIER');
+        expect(all).toContain('วัฒนา กรุงเทพฯ 10110');
+        expect(all).toContain('Delivered 1 of 4');
+        expect(all).not.toContain('THE MALL BANGKAPI');
     });
 });
