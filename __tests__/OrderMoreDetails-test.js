@@ -69,4 +69,55 @@ describe('OrderMoreDetails', () => {
         expect(texts(renderer)).toContain('No proof of delivery yet');
         ReactTestRenderer.act(() => renderer.unmount());
     });
+
+    it('opens on the stop being worked on, with a tab for every stop (4E)', async () => {
+        mockGet.mockReset();
+        mockGet.mockResolvedValue([
+            { id: 'pr1', remarks: 'Verified by Signature', raw: 'data:image/png;base64,AA', stop: 'w1' },
+            { id: 'pr2', remarks: 'Verified by Signature', raw: 'data:image/png;base64,BB', stop: 'w2' },
+        ]);
+        const multi = [
+            { role: 'pickup', place: { id: 'p1', name: 'CENTRALWORLD' }, number: null, done: true },
+            { role: 'stop', place: { id: 'w1', name: 'SIAM PARAGON' }, number: 1, done: true },
+            { role: 'stop', place: { id: 'w2', name: 'EMQUARTIER' }, number: 2, current: true },
+            { role: 'dropoff', place: { id: 'w3', name: 'ICONSIAM' }, number: 3 },
+        ];
+        const items = {
+            'payload.entities': [
+                { id: 'e1', name: 'Box A4', destination: 'w1', meta: { quantity: 2 } },
+                { id: 'e2', name: 'Gift set', destination: 'w2' },
+                { id: 'e3', name: 'Drinks', destination: 'w3', meta: { quantity: 3 } },
+            ],
+            files: attrs.files,
+        };
+        const multiOrder = { id: 'order_2', getAttribute: (key, fallback) => items[key] ?? fallback };
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<OrderMoreDetails order={multiOrder} stops={multi} />);
+            await flush();
+        });
+        let all = texts(renderer);
+        expect(all).toContain('Stop 2 (this stop)');
+        expect(all).toContain('All (3 stops)');
+        expect(all).toContain('Gift set');
+        expect(all).not.toContain('Box A4');
+        expect(all).toContain('of 6');
+        expect(all.filter((line) => line === 'Signature')).toHaveLength(1);
+        expect(all).toContain('invoice.pdf');
+
+        await ReactTestRenderer.act(async () => renderer.root.findByProps({ testID: 'details-all' }).props.onPress());
+        all = texts(renderer);
+        expect(all).toContain('Box A4');
+        expect(all).toContain('Drinks');
+        expect(all.filter((line) => line === 'Signature')).toHaveLength(2);
+
+        // at the pickup every item is collected: no tabs, everything shown
+        await ReactTestRenderer.act(async () => {
+            renderer.update(<OrderMoreDetails order={multiOrder} stops={[{ ...multi[0], current: true, done: false }, ...multi.slice(1).map((stop) => ({ ...stop, current: false }))]} />);
+            await flush();
+        });
+        expect(renderer.root.findAllByProps({ testID: 'details-stop' })).toHaveLength(0);
+        expect(texts(renderer)).toContain('Box A4');
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
 });

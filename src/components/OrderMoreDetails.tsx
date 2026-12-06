@@ -25,7 +25,9 @@ export const stopName = (stop) => {
     return [label, place].filter(Boolean).join(' · ');
 };
 
-const SectionTitle = ({ title, count }) => (
+const stopLabel = (stop) => (stop?.role === 'pickup' ? tr('Pickup point') : stop?.number ? tr('Stop {n}', { n: stop.number }) : '');
+
+const SectionTitle = ({ title, count, note }) => (
     <View style={styles.sectionTitle}>
         <Text color={BRAND.navy} fontSize={17} fontWeight='700'>
             {title}
@@ -36,6 +38,11 @@ const SectionTitle = ({ title, count }) => (
                     {count}
                 </Text>
             </View>
+        ) : null}
+        {note ? (
+            <Text color={BRAND.textSecondary} fontSize={13}>
+                {note}
+            </Text>
         ) : null}
     </View>
 );
@@ -84,7 +91,7 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
         setProofs(null);
         try {
             const result = await api.get(`orders/${id}/proofs`);
-            setProofs(Array.isArray(result) ? result : result?.data ?? []);
+            setProofs(Array.isArray(result) ? result : (result?.data ?? []));
         } catch (error) {
             console.warn('Error loading order proofs:', error);
             setProofError(true);
@@ -95,9 +102,23 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
         loadProofs();
     }, [loadProofs]);
 
-    const rows = useMemo(() => proofRows(proofs ?? [], stops), [proofs, stops]);
-    const groups = useMemo(() => itemGroups(entities, stops), [entities, stops]);
-    const pieces = itemCount(entities);
+    // 4E: a multi-drop job opens on the stop being worked on (pickup: everything, as all goods are collected there)
+    const currentStop = stops.length > 2 ? (stops.find((stop) => stop.current) ?? null) : null;
+    const canFilter = Boolean(currentStop && currentStop.role !== 'pickup');
+    const dropCount = stops.filter((stop) => stop.role !== 'pickup').length;
+    const [scope, setScope] = useState(canFilter ? 'stop' : 'all');
+    const currentKey = canFilter ? currentStop?.place?.id : null;
+    useEffect(() => {
+        setScope(currentKey ? 'stop' : 'all');
+    }, [currentKey]);
+    const onlyStop = canFilter && scope === 'stop';
+
+    const allRows = useMemo(() => proofRows(proofs ?? [], stops), [proofs, stops]);
+    const allGroups = useMemo(() => itemGroups(entities, stops), [entities, stops]);
+    const rows = onlyStop ? allRows.filter((row) => row.stop === currentStop) : allRows;
+    const groups = onlyStop ? allGroups.filter((group) => group.stop === currentStop) : allGroups;
+    const totalPieces = itemCount(entities);
+    const pieces = onlyStop ? groups.reduce((sum, group) => sum + itemCount(group.items), 0) : totalPieces;
 
     const openFile = async (file, index) => {
         if (!file?.url) return;
@@ -121,9 +142,9 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
         }
     };
 
-    return (
-        <View style={styles.wrap} testID='order-more-details'>
-            <SectionTitle title={tr('Proof of delivery')} count={rows.length} />
+    const proofSection = (
+        <>
+            <SectionTitle title={tr('Proof of delivery')} count={rows.length} note={onlyStop ? tr('for this stop') : null} />
             {proofError ? (
                 <View style={[styles.box, styles.empty]}>
                     <Text color={BRAND.red} fontSize={14}>
@@ -145,13 +166,7 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
                         {tr('Tap a picture to see it full screen')}
                     </Text>
                     {rows.map((row) => (
-                        <Pressable
-                            key={row.id}
-                            onPress={() => (row.images[0] ? setViewer(row.images[0]) : null)}
-                            style={styles.row}
-                            accessibilityRole='button'
-                            testID={`proof-${row.kind}`}
-                        >
+                        <Pressable key={row.id} onPress={() => (row.images[0] ? setViewer(row.images[0]) : null)} style={styles.row} accessibilityRole='button' testID={`proof-${row.kind}`}>
                             <ProofThumb row={row} />
                             <View style={styles.flex}>
                                 <View style={styles.titleLine}>
@@ -165,22 +180,24 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
                                         </Text>
                                     </View>
                                 </View>
-                                {[stopName(row.stop), row.note, row.code ? tr('Code {code}', { code: row.code }) : '', when(row.createdAt)]
-                                    .filter(Boolean)
-                                    .map((line, index) => (
-                                        <Text key={index} color={BRAND.textSecondary} fontSize={13} numberOfLines={2}>
-                                            {line}
-                                        </Text>
-                                    ))}
+                                {[stopName(row.stop), row.note, row.code ? tr('Code {code}', { code: row.code }) : '', when(row.createdAt)].filter(Boolean).map((line, index) => (
+                                    <Text key={index} color={BRAND.textSecondary} fontSize={13} numberOfLines={2}>
+                                        {line}
+                                    </Text>
+                                ))}
                             </View>
                         </Pressable>
                     ))}
                 </View>
             ) : (
-                <Empty label={tr('No proof of delivery yet')} />
+                <Empty label={onlyStop ? tr('No proof for this stop yet. It shows here once delivered.') : tr('No proof of delivery yet')} />
             )}
+        </>
+    );
 
-            <SectionTitle title={tr('Items')} count={pieces ? tr('{n} pcs', { n: pieces }) : null} />
+    const itemSection = (
+        <>
+            <SectionTitle title={tr('Items')} count={pieces ? tr('{n} pcs', { n: pieces }) : null} note={onlyStop && totalPieces > pieces ? tr('of {n}', { n: totalPieces }) : null} />
             {groups.length ? (
                 <View style={[styles.box, styles.clip]}>
                     {groups.map((group, groupIndex) => (
@@ -188,9 +205,7 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
                             {group.stop || groups.length > 1 ? (
                                 <View style={[styles.groupHead, groupIndex > 0 && styles.divider]}>
                                     <Text color={BRAND.orangeText} fontSize={13} fontWeight='700' numberOfLines={1}>
-                                        {group.stop
-                                            ? [stopName(group.stop), group.stop.place?.customer?.name].filter(Boolean).join(' · ')
-                                            : tr('Other items')}
+                                        {group.stop ? [stopName(group.stop), group.stop.place?.customer?.name].filter(Boolean).join(' · ') : tr('Other items')}
                                     </Text>
                                 </View>
                             ) : null}
@@ -239,10 +254,14 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
                     ))}
                 </View>
             ) : (
-                <Empty label={tr('No items listed')} />
+                <Empty label={onlyStop ? tr('No items for this stop') : tr('No items listed')} />
             )}
+        </>
+    );
 
-            <SectionTitle title={tr('Documents and files')} count={files.length || null} />
+    const fileSection = (
+        <>
+            <SectionTitle title={tr('Documents and files')} count={files.length || null} note={onlyStop && files.length ? tr('whole job') : null} />
             {files.length ? (
                 <View style={styles.box}>
                     {files.map((file, index) => {
@@ -293,6 +312,37 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
             ) : (
                 <Empty label={tr('No documents or files')} />
             )}
+        </>
+    );
+
+    const sections = onlyStop ? [itemSection, proofSection, fileSection] : [proofSection, itemSection, fileSection];
+
+    return (
+        <View style={styles.wrap} testID='order-more-details'>
+            {canFilter ? (
+                <View style={styles.tabs} accessibilityRole='tablist'>
+                    {[
+                        { key: 'stop', label: `${stopLabel(currentStop)} (${tr('this stop')})` },
+                        { key: 'all', label: tr('All ({n} stops)', { n: dropCount }) },
+                    ].map((tab) => (
+                        <Pressable
+                            key={tab.key}
+                            onPress={() => setScope(tab.key)}
+                            style={[styles.tab, scope === tab.key && styles.tabOn]}
+                            accessibilityRole='tab'
+                            accessibilityState={{ selected: scope === tab.key }}
+                            testID={`details-${tab.key}`}
+                        >
+                            <Text color={scope === tab.key ? '#fff' : BRAND.navy} fontSize={15} fontWeight={scope === tab.key ? '700' : '600'} numberOfLines={1}>
+                                {tab.label}
+                            </Text>
+                        </Pressable>
+                    ))}
+                </View>
+            ) : null}
+            {sections.map((section, index) => (
+                <React.Fragment key={index}>{section}</React.Fragment>
+            ))}
 
             <Modal visible={!!viewer} animationType='fade' transparent onRequestClose={() => setViewer(null)}>
                 <View style={styles.viewer}>
@@ -308,6 +358,9 @@ const OrderMoreDetails = ({ order, stops = [], onItemPress }) => {
 
 const styles = StyleSheet.create({
     wrap: { gap: 10 },
+    tabs: { flexDirection: 'row', gap: 4, padding: 4, backgroundColor: '#fff', borderWidth: 1, borderColor: BRAND.border, borderRadius: BRAND.radius, marginTop: 6 },
+    tab: { flex: 1, alignItems: 'center', paddingVertical: 10, paddingHorizontal: 8, borderRadius: BRAND.tagRadius },
+    tabOn: { backgroundColor: BRAND.navy },
     flex: { flex: 1, minWidth: 0 },
     sectionTitle: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
     count: { backgroundColor: BRAND.navy, borderRadius: BRAND.tagRadius, paddingHorizontal: 8, paddingVertical: 1 },
@@ -330,7 +383,16 @@ const styles = StyleSheet.create({
     pdf: { backgroundColor: '#FEE2E2', alignItems: 'center', justifyContent: 'center' },
     viewer: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center' },
     viewerImage: { width: '100%', height: '100%' },
-    viewerClose: { position: 'absolute', right: 16, width: 46, height: 46, borderRadius: BRAND.radius, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
+    viewerClose: {
+        position: 'absolute',
+        right: 16,
+        width: 46,
+        height: 46,
+        borderRadius: BRAND.radius,
+        backgroundColor: 'rgba(255,255,255,0.15)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
 });
 
 export default OrderMoreDetails;
