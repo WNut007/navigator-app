@@ -234,3 +234,32 @@ describe('voice typing (10V)', () => {
         ReactTestRenderer.act(() => renderer.unmount());
     });
 });
+
+describe('chat room against the live server', () => {
+    it('shows office sender names, and a 409 closes the room without a retry', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const office = { id: 'o', kind: 'office', title: 'DSV Contract Logistics', subtitle: 'ฝ่ายประสานงาน' };
+        const closedError = Object.assign(new Error('ห้องแชทนี้ปิดแล้ว (ส่งของเสร็จเกิน 24 ชั่วโมง)'), { status: 409 });
+        mockChat = baseChat({
+            rooms: [office],
+            getMessages: jest.fn(async () => [{ id: 'm1', type: 'text', text: 'รับทราบ', from_me: false, sender_name: 'Nut', created_at: new Date().toISOString() }]),
+            sendMessage: jest.fn().mockRejectedValueOnce(closedError),
+        });
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<DriverChatRoomScreen route={{ params: { roomId: 'o' } }} />);
+            await flush();
+        });
+        expect(texts(renderer)).toContain('Nut');
+        const input = renderer.root.findAll((node) => node.type === TextInput && node.props.testID === 'chat-input')[0];
+        await ReactTestRenderer.act(async () => input.props.onChangeText('hi'));
+        await ReactTestRenderer.act(async () => {
+            byTestId(renderer, 'chat-send').props.onPress();
+            await flush();
+        });
+        expect(texts(renderer)).toContain('ห้องแชทนี้ปิดแล้ว (ส่งของเสร็จเกิน 24 ชั่วโมง)');
+        expect(byTestId(renderer, 'chat-retry-send')).toBeUndefined();
+        expect(mockChat.updateRoom).toHaveBeenCalledWith('o', { closed: true });
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
+});

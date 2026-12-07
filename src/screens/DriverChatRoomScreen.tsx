@@ -78,7 +78,7 @@ const MapBubble = ({ point, live }) => (
     </View>
 );
 
-const Bubble = ({ message, onRetry, onOpenPhoto, onStopLive, myPosition }) => {
+const Bubble = ({ message, onRetry, onOpenPhoto, onStopLive, myPosition, showSender = false }) => {
     if (message.type === 'system') {
         return (
             <View style={styles.system}>
@@ -154,8 +154,20 @@ const Bubble = ({ message, onRetry, onOpenPhoto, onStopLive, myPosition }) => {
     const status = message.failed ? null : message.pending ? tr('Sending…') : mine ? (message.read_at ? tr('Read') : tr('Sent')) : null;
     return (
         <View style={[styles.messageWrap, mine ? styles.right : styles.left]}>
+            {showSender && !mine && message.sender_name ? (
+                <Text color={BRAND.textSecondary} fontSize={12} fontWeight='600' testID='chat-sender'>
+                    {message.sender_name}
+                </Text>
+            ) : null}
             <View style={[styles.bubble, mine ? styles.mine : styles.theirs, message.pending && styles.pending]}>{body}</View>
-            {message.failed ? (
+            {message.failed && message.closed ? (
+                <View style={styles.meta} testID='chat-send-closed'>
+                    <WarningCircle size={14} color={BRAND.red} />
+                    <Text color={BRAND.red} fontSize={12}>
+                        {message.error || tr('This chat is closed. Call if you still need to talk.')}
+                    </Text>
+                </View>
+            ) : message.failed ? (
                 <Pressable onPress={() => onRetry(message)} style={styles.meta} accessibilityRole='button' testID='chat-retry-send'>
                     <WarningCircle size={14} color={BRAND.red} />
                     <Text color={BRAND.red} fontSize={12}>
@@ -251,7 +263,12 @@ const DriverChatRoomScreen = ({ route }) => {
                 return true;
             } catch (err) {
                 console.warn('Error sending chat message:', err);
-                setMessages((current) => current.map((message) => (message.local_id === localId ? { ...message, pending: false, failed: true, error: err?.message } : message)));
+                // 409: the room closed (24 h after the stop); no retry, the composer turns into the closed note
+                const closedNow = err?.status === 409;
+                setMessages((current) =>
+                    current.map((message) => (message.local_id === localId ? { ...message, pending: false, failed: true, closed: closedNow, error: err?.message } : message))
+                );
+                if (closedNow) updateRoom(roomId, { closed: true });
                 return false;
             }
         },
@@ -389,7 +406,7 @@ const DriverChatRoomScreen = ({ route }) => {
                                 </Text>
                             </View>
                         ) : (
-                            <Bubble message={row.message} onRetry={retry} onOpenPhoto={setPhoto} onStopLive={endLive} myPosition={myPosition} />
+                            <Bubble message={row.message} onRetry={retry} onOpenPhoto={setPhoto} onStopLive={endLive} myPosition={myPosition} showSender={room.kind === 'office'} />
                         )
                     }
                     contentContainerStyle={styles.messages}
@@ -472,7 +489,7 @@ const DriverChatRoomScreen = ({ route }) => {
                 visible={sheet}
                 name={room.title ?? ''}
                 stopPlace={stop?.place}
-                canLiveUntilStop={Boolean(room.stop_id)}
+                canLiveUntilStop={Boolean(room.stop_id) && !stop?.done}
                 onClose={() => setSheet(false)}
                 onSend={shareLocation}
             />

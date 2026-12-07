@@ -42,7 +42,7 @@ Append requests here (endpoint, why, request/response, priority). Nut forwards t
 - **Endpoints:** `POST fuel-reports {odometer, volume, metric_unit: "L", amount, currency: "THB", photo?: data URL, latitude?, longitude?}`, `GET fuel-reports?page=`
 - **Why:** Account → "Fuel log" ("coming soon" for now).
 
-### 8. Chat with the office and recipients — priority: high (mockups 9C/10C/10L/10S/10V confirmed 2026-12-07)
+### 8. Chat with the office and recipients — priority: high — LIVE 2026-12-07 (image e7d2aa4; Fleetbase chat channels, office answers from the console chat tray)
 Driver chats with the office (one room, always open) and with each recipient of the jobs assigned to them (one room per stop that has a recipient; text, photo, location, live location). The recipient side is the public tracking page of request 9 (chat box + live map); the office side is the console.
 
 - **`GET chats`** → the driver's rooms, office first, then open jobs, then closed ones:
