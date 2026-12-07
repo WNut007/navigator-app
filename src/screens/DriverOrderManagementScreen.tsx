@@ -244,7 +244,7 @@ const DriverOrderManagementScreen = () => {
                     {/* fill the whole screen so the frame sits in the middle, not at the top under the header */}
                     {isScanning ? (
                         <View style={StyleSheet.absoluteFill} testID='scan-camera'>
-                            <QrCodeScanner onScan={handleScan} />
+                            <QrCodeScanner onScan={handleScan} fullScreen />
                         </View>
                     ) : null}
                     <View style={[styles.scanHeader, { paddingTop: insets.top + 8 }]}>

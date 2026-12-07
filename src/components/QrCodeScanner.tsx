@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, Text } from 'react-native';
+import { StyleSheet, View, Text, useWindowDimensions } from 'react-native';
 import { APP_FONT_FAMILY } from '../../tamagui.config';
 import { Camera, useCameraDevice, useCodeScanner, useCameraPermission } from 'react-native-vision-camera';
 import { tr } from '../utils/tr';
@@ -11,9 +11,11 @@ type QrCodeScannerProps = {
     overlayStyle?: object;
     scanCooldown?: number; // ms before allowing next scan
     torch?: boolean;
+    fullScreen?: boolean; // place the frame in the middle of the screen, whatever height the parent gives
 };
 
-export const QrCodeScanner: React.FC<QrCodeScannerProps> = ({ onScan, width = '100%', height = '100%', overlayStyle = {}, scanCooldown = 3000, torch = false }) => {
+export const QrCodeScanner: React.FC<QrCodeScannerProps> = ({ onScan, width = '100%', height = '100%', overlayStyle = {}, scanCooldown = 3000, torch = false, fullScreen = false }) => {
+    const window = useWindowDimensions();
     const device = useCameraDevice('back');
     // ShipCode: render the camera only once permission is granted. Before, the camera started while
     // Android's permission dialog was still open, failed, and stayed black until the screen was reopened.
@@ -73,14 +75,24 @@ export const QrCodeScanner: React.FC<QrCodeScannerProps> = ({ onScan, width = '1
     }
 
     return (
-        <View style={{ width, height, flexGrow: 1 }}>
+        <View style={fullScreen ? { width: window.width, height: window.height } : { width, height, flexGrow: 1 }}>
             <Camera style={StyleSheet.absoluteFill} device={device} isActive={true} codeScanner={codeScanner} torch={torch && device.hasTorch ? 'on' : 'off'} />
-            <View pointerEvents='none' style={styles.overlayContainer}>
-                <View style={[styles.overlayBox, overlayStyle]} />
-            </View>
+            {fullScreen ? (
+                <View
+                    pointerEvents='none'
+                    testID='scan-frame'
+                    style={[styles.overlayBox, { position: 'absolute', top: (window.height - FRAME) / 2, left: (window.width - FRAME) / 2 }, overlayStyle]}
+                />
+            ) : (
+                <View pointerEvents='none' style={styles.overlayContainer}>
+                    <View style={[styles.overlayBox, overlayStyle]} />
+                </View>
+            )}
         </View>
     );
 };
+
+const FRAME = 240;
 
 const styles = StyleSheet.create({
     noCamera: {
@@ -94,8 +106,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     overlayBox: {
-        width: 240,
-        height: 240,
+        width: FRAME,
+        height: FRAME,
         borderWidth: 3,
         borderRadius: 4,
         borderColor: '#F26B1D',

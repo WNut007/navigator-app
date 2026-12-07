@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, Spinner } from 'tamagui';
 import { ArrowLeft, Camera, CaretRight, X } from 'phosphor-react-native';
 import { launchCamera } from 'react-native-image-picker';
+import { ensureCameraPermission } from '../utils/camera-permission';
 import { toast } from '../utils/toast';
 import { useOrderManager } from '../contexts/OrderManagerContext';
 import useFleetbase from '../hooks/use-fleetbase';
@@ -54,7 +55,8 @@ const ReportIssueScreen = ({ route }) => {
     const [error, setError] = useState(null);
     const selectedJob = activeJobs.find((order) => order.id === orderId) ?? (orderId ? { id: orderId } : null);
 
-    const takePhoto = () => {
+    const takePhoto = async () => {
+        if (!(await ensureCameraPermission())) return;
         launchCamera({ mediaType: 'photo', includeBase64: true, maxWidth: 1280, maxHeight: 1280, quality: 0.7, saveToPhotos: false }, (response) => {
             if (response?.didCancel) return;
             const asset = response?.assets?.[0];
