@@ -46,6 +46,7 @@ const { Text, TextInput } = require('react-native');
 const DriverChatListScreen = require('../src/screens/DriverChatListScreen').default;
 const DriverChatRoomScreen = require('../src/screens/DriverChatRoomScreen').default;
 const VoiceTyping = require('../src/components/VoiceTyping').default;
+const ChatNoticeBanner = require('../src/components/ChatNoticeBanner').default;
 
 const texts = (renderer) =>
     renderer.root.findAllByType(Text).map((node) =>
@@ -260,6 +261,69 @@ describe('chat room against the live server', () => {
         expect(texts(renderer)).toContain('ห้องแชทนี้ปิดแล้ว (ส่งของเสร็จเกิน 24 ชั่วโมง)');
         expect(byTestId(renderer, 'chat-retry-send')).toBeUndefined();
         expect(mockChat.updateRoom).toHaveBeenCalledWith('o', { closed: true });
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
+});
+
+describe('new messages (10N / 9N)', () => {
+    const room = { id: 'o', kind: 'office', title: 'DSV Contract Logistics', unread: 2 };
+    const at = (m) => new Date(Date.now() - (10 - m) * 60000).toISOString();
+
+    it('opens on a "new messages" line and counts messages that arrive while reading further up', async () => {
+        const first = [
+            { id: 'm1', type: 'text', text: 'old', from_me: false, created_at: at(1) },
+            { id: 'm2', type: 'text', text: 'mine', from_me: true, created_at: at(2) },
+            { id: 'm3', type: 'text', text: 'new one', from_me: false, created_at: at(3) },
+            { id: 'm4', type: 'text', text: 'new two', from_me: false, created_at: at(4) },
+        ];
+        const getMessages = jest
+            .fn()
+            .mockResolvedValueOnce(first)
+            .mockResolvedValue([{ id: 'm5', type: 'text', text: 'later', from_me: false, created_at: at(5) }]);
+        mockChat = baseChat({ rooms: [room], getMessages, setActiveRoom: jest.fn() });
+        jest.useFakeTimers();
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<DriverChatRoomScreen route={{ params: { roomId: 'o' } }} />);
+        });
+        await ReactTestRenderer.act(async () => {
+            await Promise.resolve();
+        });
+        expect(mockChat.setActiveRoom).toHaveBeenCalledWith('o');
+        expect(texts(renderer)).toContain('New messages 2');
+        const all = texts(renderer);
+        expect(all.indexOf('New messages 2')).toBeLessThan(all.indexOf('new one'));
+        expect(all.indexOf('New messages 2')).toBeGreaterThan(all.indexOf('mine'));
+
+        const list = renderer.root.findAll((node) => node.props.onScroll && node.props.testID === undefined && typeof node.type !== 'string')[0];
+        await ReactTestRenderer.act(async () => list.props.onScroll({ nativeEvent: { contentOffset: { y: 0 }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } } }));
+        await ReactTestRenderer.act(async () => {
+            jest.advanceTimersByTime(5000);
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+        expect(texts(renderer)).toContain('later');
+        expect(texts(renderer)).toContain('New messages 1');
+        await ReactTestRenderer.act(async () => byTestId(renderer, 'chat-new-pill').props.onPress());
+        expect(byTestId(renderer, 'chat-new-pill')).toBeUndefined();
+        ReactTestRenderer.act(() => renderer.unmount());
+        jest.useRealTimers();
+    });
+
+    it('shows a banner that opens the room', async () => {
+        const onOpen = jest.fn();
+        const notice = { room: { ...room, last_message: { id: 'm9', type: 'text', text: 'รับทราบ', sender_name: 'นุช', from_me: false } }, more: 2, at: 1 };
+        mockChat = baseChat({ notice, dismissNotice: jest.fn() });
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<ChatNoticeBanner onOpen={onOpen} />);
+        });
+        const all = texts(renderer);
+        expect(all).toEqual(expect.arrayContaining(['DSV Contract Logistics', 'นุช: รับทราบ', '+2 messages · Tap to open']));
+        const card = renderer.root.findAll((node) => node.props.accessibilityLabel === 'Open chat' && typeof node.type !== 'string')[0];
+        await ReactTestRenderer.act(async () => card.props.onPress());
+        expect(mockChat.dismissNotice).toHaveBeenCalled();
+        expect(onOpen).toHaveBeenCalledWith(notice.room);
         ReactTestRenderer.act(() => renderer.unmount());
     });
 });

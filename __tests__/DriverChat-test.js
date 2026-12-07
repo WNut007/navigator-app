@@ -96,3 +96,40 @@ describe('driver chat helpers', () => {
         expect(speech.speechErrorKey(42)).toMatch(/Tap the mic/);
     });
 });
+
+describe('new message helpers (10N / 9N)', () => {
+    const msgs = [
+        { id: 'a', from_me: false },
+        { id: 'b', from_me: true },
+        { id: 'c', from_me: false },
+        { id: 'd', from_me: false },
+        { local_id: 'l1', from_me: true },
+    ];
+
+    it('puts the line before the first unread message', () => {
+        expect(chat.unreadDividerId(msgs, 2)).toBe('c');
+        expect(chat.unreadDividerId(msgs, 3)).toBe('a');
+        expect(chat.unreadDividerId(msgs, 9)).toBe('a');
+        expect(chat.unreadDividerId(msgs, 0)).toBeNull();
+    });
+
+    it('finds incoming messages not seen yet', () => {
+        expect(chat.unseenIncoming(msgs, new Set(['a']))).toEqual(['c', 'd']);
+    });
+
+    it('raises a notice only for new messages from the other side', () => {
+        const before = [
+            { id: 'o', unread: 0, last_message: { id: 'm1', from_me: true } },
+            { id: 'r', unread: 1, last_message: { id: 'm2', from_me: false, created_at: at(1) } },
+        ];
+        const after = [
+            { id: 'o', unread: 2, last_message: { id: 'm5', from_me: false, sender_name: 'นุช', text: 'รับทราบ', type: 'text', created_at: at(5) } },
+            { id: 'r', unread: 1, last_message: { id: 'm2', from_me: false, created_at: at(1) } },
+        ];
+        expect(chat.roomNotices([], after)).toEqual([]);
+        const notices = chat.roomNotices(before, after);
+        expect(notices.map((item) => [item.room.id, item.added])).toEqual([['o', 2]]);
+        expect(chat.noticeLine(notices[0].room.last_message)).toBe('นุช: รับทราบ');
+        expect(chat.roomNotices(after, after)).toEqual([]);
+    });
+});

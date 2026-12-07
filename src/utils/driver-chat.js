@@ -165,3 +165,49 @@ export function initials(name) {
         .join('')
         .toUpperCase();
 }
+
+/** The first of the last `unread` messages from the other side: where the "new messages" line goes (10N-B). */
+export function unreadDividerId(messages = [], unread = 0) {
+    if (!(unread > 0)) return null;
+    let left = unread;
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+        const message = messages[index];
+        if (!message?.id || message.from_me || message.local_id) continue;
+        left -= 1;
+        if (left === 0) return message.id;
+    }
+    // fewer loaded than unread: the line goes before the oldest loaded one from them
+    return messages.find((message) => message?.id && !message.from_me && !message.local_id)?.id ?? null;
+}
+
+/** Ids of server messages from the other side that `seen` does not hold yet (for the "↓ new messages" pill, 10N-A). */
+export function unseenIncoming(messages = [], seen = new Set()) {
+    return messages.filter((message) => message?.id && !message.from_me && !message.local_id && !seen.has(message.id)).map((message) => message.id);
+}
+
+/**
+ * Rooms that got new messages from the other side between two polls of the list (9N banner): unread went up and the
+ * last message is not the driver's. `{ room, added }`, newest first. Nothing on the first load.
+ */
+export function roomNotices(previous = [], next = []) {
+    if (!previous.length) return [];
+    const before = new Map(previous.map((room) => [room.id, room]));
+    return next
+        .filter((room) => {
+            const old = before.get(room.id);
+            const last = room.last_message;
+            if (!last || last.from_me || !(room.unread > 0)) return false;
+            if (!old) return true;
+            return room.unread > (old.unread ?? 0) && last.id !== old.last_message?.id;
+        })
+        .map((room) => ({ room, added: room.unread - (before.get(room.id)?.unread ?? 0) }))
+        .sort((a, b) => time(b.room.last_message?.created_at) - time(a.room.last_message?.created_at));
+}
+
+/** "คุณนุช: text" for the banner. */
+export function noticeLine(message) {
+    if (!message) return '';
+    const body = messagePreview({ ...message, from_me: false });
+    const name = text(message.sender_name);
+    return name && message.type !== 'system' ? `${name}: ${body}` : body;
+}

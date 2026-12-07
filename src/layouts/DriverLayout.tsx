@@ -6,6 +6,7 @@ import { useNotification } from '../contexts/NotificationContext';
 import { useChat } from '../contexts/ChatContext';
 import { useOrderManager } from '../contexts/OrderManagerContext';
 import useFleetbase from '../hooks/use-fleetbase';
+import ChatNoticeBanner from '../components/ChatNoticeBanner';
 
 const getCurrentScreen = (tabNavigation) => {
     const tabState = tabNavigation.getState?.();
@@ -106,7 +107,15 @@ const DriverLayout = ({ children, state, descriptors, navigation: tabNavigation 
         };
     }, [addNotificationListener, removeNotificationListener, fleetbase, tabNavigation, navigation]);
 
-    return <View style={{ width: '100%', height: '100%', flex: 1 }}>{children}</View>;
+    // 9N: new chat message banner over every tab; tapping opens the room (back goes to the chat list)
+    const openChatRoom = (room) => tabNavigation.navigate('DriverChatTab', { screen: 'ChatRoom', params: { roomId: room.id, room }, initial: false });
+
+    return (
+        <View style={{ width: '100%', height: '100%', flex: 1 }}>
+            {children}
+            <ChatNoticeBanner onOpen={openChatRoom} />
+        </View>
+    );
 };
 
 export default DriverLayout;

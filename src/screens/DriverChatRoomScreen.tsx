@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { FlatList, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, Spinner } from 'tamagui';
-import { ArrowLeft, Camera, Checks, Check, Microphone, PaperPlaneRight, Phone, WarningCircle, X } from 'phosphor-react-native';
+import { ArrowDown, ArrowLeft, Camera, Checks, Check, Microphone, PaperPlaneRight, Phone, WarningCircle, X } from 'phosphor-react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { launchCamera } from 'react-native-image-picker';
 import { useDriverChat } from '../contexts/DriverChatContext';
@@ -18,7 +18,7 @@ import { ensureCameraPermission } from '../utils/camera-permission';
 import { format } from '../utils/dates';
 import { plainOrder } from '../utils/home-week';
 import { jobStops, phoneLink } from '../utils/order-steps';
-import { QUICK_REPLIES, mergeMessages, lastServerId, lastIncomingId, roomSubtitle, mapsLink } from '../utils/driver-chat';
+import { QUICK_REPLIES, unreadDividerId, unseenIncoming, mergeMessages, lastServerId, lastIncomingId, roomSubtitle, mapsLink } from '../utils/driver-chat';
 import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
 
@@ -46,8 +46,8 @@ const pointOf = (location) => {
     return Number.isFinite(latitude) && Number.isFinite(longitude) ? { latitude, longitude } : null;
 };
 
-/** Rows for the list: day dividers between messages of different days. */
-export function chatRows(messages = []) {
+/** Rows for the list: day dividers between messages of different days, and the "new messages" line (10N-B). */
+export function chatRows(messages = [], { dividerId = null, dividerCount = 0 } = {}) {
     const rows = [];
     let lastDay = null;
     messages.forEach((message) => {
@@ -56,6 +56,7 @@ export function chatRows(messages = []) {
             rows.push({ key: `day-${day}`, kind: 'day', label: dayLabel(message.created_at) });
             lastDay = day;
         }
+        if (dividerId && message.id === dividerId) rows.push({ key: 'new-messages', kind: 'new', count: dividerCount });
         rows.push({ key: message.id ?? message.local_id, kind: 'message', message });
     });
     return rows;
@@ -191,7 +192,7 @@ const DriverChatRoomScreen = ({ route }) => {
     const insets = useSafeAreaInsets();
     const bottomGap = useBottomGap(10);
     const { adapter } = useFleetbase();
-    const { rooms, updateRoom, getMessages, sendMessage, startLive, stopLive, markRead } = useDriverChat();
+    const { rooms, updateRoom, setActiveRoom, getMessages, sendMessage, startLive, stopLive, markRead } = useDriverChat();
     const { allActiveOrders = [] } = useOrderManager();
     const { location } = useLocation();
     const roomId = route?.params?.roomId;
@@ -206,6 +207,21 @@ const DriverChatRoomScreen = ({ route }) => {
     const messagesRef = useRef(messages);
     messagesRef.current = messages;
     const readRef = useRef(null);
+    // 10N: unread count when the room opened (for the "new messages" line), whether the list sits at the bottom,
+    // messages from them already seen, and how many came in while the driver was reading further up
+    const openUnreadRef = useRef(room.unread ?? 0);
+    const [divider, setDivider] = useState(null);
+    const atBottomRef = useRef(true);
+    const seenRef = useRef(null);
+    const jumpedRef = useRef(false);
+    const [newCount, setNewCount] = useState(0);
+
+    useFocusEffect(
+        useCallback(() => {
+            setActiveRoom?.(roomId);
+            return () => setActiveRoom?.(null);
+        }, [roomId, setActiveRoom])
+    );
 
     const order = useMemo(() => (allActiveOrders ?? []).map(plainOrder).find((item) => item?.id === room.order_id) ?? null, [allActiveOrders, room.order_id]);
     const stop = useMemo(() => (order ? (jobStops(order).find((item) => item.place?.id === room.stop_id) ?? null) : null), [order, room.stop_id]);
@@ -219,6 +235,10 @@ const DriverChatRoomScreen = ({ route }) => {
                 const result = await getMessages(roomId, after ? { after } : { limit: 50 });
                 const list = Array.isArray(result) ? result : (result?.data ?? []);
                 setMessages((current) => mergeMessages(initial ? current.filter((message) => message.local_id) : current, list));
+                if (initial && openUnreadRef.current > 0) {
+                    const id = unreadDividerId(list, openUnreadRef.current);
+                    if (id) setDivider({ id, count: openUnreadRef.current });
+                }
                 setLoadState('ok');
             } catch (err) {
                 if (initial) {
@@ -236,6 +256,32 @@ const DriverChatRoomScreen = ({ route }) => {
         const timer = setInterval(() => load(false), ROOM_POLL_MS);
         return () => clearInterval(timer);
     }, [load]);
+
+    // count messages from them that arrive while the driver reads further up (the first load counts as seen)
+    useEffect(() => {
+        if (loadState !== 'ok') return;
+        if (!seenRef.current) {
+            seenRef.current = new Set(unseenIncoming(messages));
+            return;
+        }
+        const fresh = unseenIncoming(messages, seenRef.current);
+        if (!fresh.length) return;
+        fresh.forEach((id) => seenRef.current.add(id));
+        if (!atBottomRef.current) setNewCount((count) => count + fresh.length);
+    }, [messages, loadState]);
+
+    const onScroll = (event) => {
+        const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+        const atBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height) < 80;
+        atBottomRef.current = atBottom;
+        if (atBottom && newCount) setNewCount(0);
+    };
+
+    const toBottom = (animated = true) => {
+        atBottomRef.current = true;
+        setNewCount(0);
+        listRef.current?.scrollToEnd?.({ animated });
+    };
 
     // mark the other side's messages read, and clear the badge
     useEffect(() => {
@@ -281,6 +327,7 @@ const DriverChatRoomScreen = ({ route }) => {
     };
 
     const sendText = (value = draft) => {
+        toBottom(false);
         const textValue = String(value ?? '').trim();
         if (!textValue) return;
         if (value === draft) setDraft('');
@@ -338,7 +385,21 @@ const DriverChatRoomScreen = ({ route }) => {
         }
     };
 
-    const rows = useMemo(() => chatRows(messages), [messages]);
+    const rows = useMemo(() => chatRows(messages, { dividerId: divider?.id, dividerCount: divider?.count }), [messages, divider]);
+
+    const onContentSize = () => {
+        // first time with a "new messages" line: show from the line instead of the bottom
+        if (!jumpedRef.current && divider) {
+            jumpedRef.current = true;
+            const index = rows.findIndex((row) => row.kind === 'new');
+            if (index > 0) {
+                atBottomRef.current = false;
+                listRef.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.15 });
+                return;
+            }
+        }
+        if (atBottomRef.current) listRef.current?.scrollToEnd?.({ animated: false });
+    };
     const call = phoneLink(room.phone);
     const stopState = stop ? (stop.done ? tr('Delivered') : stop.current ? tr('Heading there now') : tr('Not yet')) : null;
     const closed = room.closed === true;
@@ -394,31 +455,57 @@ const DriverChatRoomScreen = ({ route }) => {
                     </Pressable>
                 </View>
             ) : (
-                <FlatList
-                    ref={listRef}
-                    style={styles.list}
-                    data={rows}
-                    keyExtractor={(row) => row.key}
-                    renderItem={({ item: row }) =>
-                        row.kind === 'day' ? (
-                            <View style={styles.system}>
-                                <Text color={BRAND.textSecondary} fontSize={12}>
-                                    {row.label}
+                <View style={styles.list}>
+                    <FlatList
+                        ref={listRef}
+                        style={styles.list}
+                        onScroll={onScroll}
+                        scrollEventThrottle={100}
+                        onScrollToIndexFailed={({ index, averageItemLength }) => {
+                            listRef.current?.scrollToOffset?.({ offset: Math.max(0, index * averageItemLength - 80), animated: false });
+                            setTimeout(() => listRef.current?.scrollToIndex?.({ index, animated: false, viewPosition: 0.15 }), 50);
+                        }}
+                        data={rows}
+                        keyExtractor={(row) => row.key}
+                        renderItem={({ item: row }) =>
+                            row.kind === 'new' ? (
+                                <View style={styles.newLine} testID='chat-new-line'>
+                                    <View style={styles.newRule} />
+                                    <Text color={BRAND.orangeText} fontSize={12} fontWeight='700'>
+                                        {tr('New messages {n}', { n: row.count })}
+                                    </Text>
+                                    <View style={styles.newRule} />
+                                </View>
+                            ) : row.kind === 'day' ? (
+                                <View style={styles.system}>
+                                    <Text color={BRAND.textSecondary} fontSize={12}>
+                                        {row.label}
+                                    </Text>
+                                </View>
+                            ) : (
+                                <Bubble message={row.message} onRetry={retry} onOpenPhoto={setPhoto} onStopLive={endLive} myPosition={myPosition} showSender={room.kind === 'office'} />
+                            )
+                        }
+                        contentContainerStyle={styles.messages}
+                        onContentSizeChange={onContentSize}
+                        ListEmptyComponent={
+                            <Text color={BRAND.textSecondary} fontSize={14} textAlign='center' style={{ paddingTop: 24 }}>
+                                {tr('No messages yet. Say hello.')}
+                            </Text>
+                        }
+                        keyboardShouldPersistTaps='handled'
+                    />
+                    {newCount > 0 ? (
+                        <View style={styles.pillWrap} pointerEvents='box-none'>
+                            <Pressable onPress={() => toBottom()} style={styles.pill} accessibilityRole='button' testID='chat-new-pill'>
+                                <ArrowDown size={16} color='#fff' weight='bold' />
+                                <Text color='#fff' fontSize={14} fontWeight='700'>
+                                    {tr('New messages {n}', { n: newCount })}
                                 </Text>
-                            </View>
-                        ) : (
-                            <Bubble message={row.message} onRetry={retry} onOpenPhoto={setPhoto} onStopLive={endLive} myPosition={myPosition} showSender={room.kind === 'office'} />
-                        )
-                    }
-                    contentContainerStyle={styles.messages}
-                    onContentSizeChange={() => listRef.current?.scrollToEnd?.({ animated: false })}
-                    ListEmptyComponent={
-                        <Text color={BRAND.textSecondary} fontSize={14} textAlign='center' style={{ paddingTop: 24 }}>
-                            {tr('No messages yet. Say hello.')}
-                        </Text>
-                    }
-                    keyboardShouldPersistTaps='handled'
-                />
+                            </Pressable>
+                        </View>
+                    ) : null}
+                </View>
             )}
 
             {closed ? (
@@ -534,6 +621,23 @@ const styles = StyleSheet.create({
     liveOff: { backgroundColor: BRAND.navyMuted },
     stopLive: { alignSelf: 'flex-start', paddingVertical: 2 },
     list: { flex: 1 },
+    newLine: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4 },
+    newRule: { flex: 1, height: 1, backgroundColor: BRAND.orange },
+    pillWrap: { position: 'absolute', left: 0, right: 0, bottom: 12, alignItems: 'center' },
+    pill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: BRAND.orange,
+        borderRadius: BRAND.radius,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        elevation: 4,
+        shadowColor: BRAND.navy,
+        shadowOpacity: 0.25,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 4 },
+    },
     // fixed one-line bar: without flexGrow 0 it shares the height with the message list (tall when empty, squashed when full)
     quickBar: { flexGrow: 0, flexShrink: 0 },
     quick: { gap: 8, paddingHorizontal: 16, paddingVertical: 8, alignItems: 'center' },
