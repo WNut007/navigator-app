@@ -1,0 +1,236 @@
+import React from 'react';
+import ReactTestRenderer from 'react-test-renderer';
+
+jest.mock('react-native-i18n', () => ({ __esModule: true, default: { locale: 'en' } }));
+jest.mock('../src/utils/tr', () => ({ isThai: () => true, tr: (s, vars) => (vars ? Object.entries(vars).reduce((t, [k, v]) => t.split(`{${k}}`).join(String(v)), s) : s) }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+jest.mock('phosphor-react-native', () => new Proxy({}, { get: () => () => null }));
+jest.mock('tamagui', () => {
+    const { Text } = require('react-native');
+    return { Text: ({ children, testID }) => <Text testID={testID}>{children}</Text>, Spinner: () => <Text>spinner</Text> };
+});
+jest.mock('react-native-maps', () => {
+    const { View } = require('react-native');
+    const Map = ({ children }) => <View>{children}</View>;
+    return { __esModule: true, default: Map, Marker: () => null, Polyline: () => null };
+});
+jest.mock('react-native-image-picker', () => ({ launchCamera: jest.fn() }));
+jest.mock('../src/utils/camera-permission', () => ({ ensureCameraPermission: jest.fn(async () => true) }));
+jest.mock('../src/hooks/use-bottom-gap', () => () => 10);
+jest.mock('../src/hooks/use-fleetbase', () => () => ({ adapter: { get: jest.fn() } }));
+jest.mock('../src/contexts/OrderManagerContext', () => ({ useOrderManager: () => ({ allActiveOrders: [] }) }));
+jest.mock('../src/contexts/LocationContext', () => ({ useLocation: () => ({ location: null, trackLocation: jest.fn() }) }));
+const mockNavigate = jest.fn();
+jest.mock('@react-navigation/native', () => ({
+    useNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }),
+    useFocusEffect: (fn) => require('react').useEffect(fn, []),
+}));
+let mockChat;
+jest.mock('../src/contexts/DriverChatContext', () => ({ useDriverChat: () => mockChat }));
+const mockSpeech = { start: jest.fn(), stop: jest.fn(), cancel: jest.fn(), listener: null };
+jest.mock('../src/native/speech', () => ({
+    ...jest.requireActual('../src/native/speech'),
+    speechSupported: true,
+    ensureMicPermission: jest.fn(async () => true),
+    isSpeechAvailable: jest.fn(async () => true),
+    startSpeech: (...a) => mockSpeech.start(...a),
+    stopSpeech: () => mockSpeech.stop(),
+    cancelSpeech: () => mockSpeech.cancel(),
+    onSpeech: (handler) => {
+        mockSpeech.listener = handler;
+        return () => (mockSpeech.listener = null);
+    },
+}));
+
+const { Text, TextInput } = require('react-native');
+const DriverChatListScreen = require('../src/screens/DriverChatListScreen').default;
+const DriverChatRoomScreen = require('../src/screens/DriverChatRoomScreen').default;
+const VoiceTyping = require('../src/components/VoiceTyping').default;
+
+const texts = (renderer) =>
+    renderer.root.findAllByType(Text).map((node) =>
+        []
+            .concat(node.props.children)
+            .filter((c) => typeof c === 'string' || typeof c === 'number')
+            .join('')
+    );
+const byTestId = (renderer, id) => renderer.root.findAll((node) => node.props.testID === id && typeof node.type !== 'string')[0];
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+jest.setTimeout(20000);
+
+const baseChat = (overrides = {}) => ({
+    rooms: [],
+    status: 'ok',
+    error: null,
+    unread: 0,
+    loadRooms: jest.fn(async () => null),
+    updateRoom: jest.fn(),
+    getMessages: jest.fn(async () => []),
+    sendMessage: jest.fn(async (id, body) => ({ id: 'm-new', from_me: true, created_at: new Date().toISOString(), ...body })),
+    startLive: jest.fn(),
+    stopLive: jest.fn(),
+    markRead: jest.fn(async () => null),
+    ...overrides,
+});
+
+describe('chat list (9C)', () => {
+    it('shows rooms by section and opens a room', async () => {
+        mockChat = baseChat({
+            rooms: [
+                { id: 'o', kind: 'office', title: 'ShipCode Office', unread: 1, last_message: { type: 'text', text: 'Call me', created_at: new Date().toISOString() } },
+                {
+                    id: 'r1',
+                    kind: 'recipient',
+                    title: 'Somchai',
+                    order_id: 'o1',
+                    tracking: 'SC-1',
+                    stop_number: 1,
+                    place_name: 'SIAM',
+                    unread: 0,
+                    last_message: { type: 'text', text: 'Thanks', from_me: true },
+                },
+            ],
+        });
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<DriverChatListScreen />);
+            await flush();
+        });
+        const all = texts(renderer);
+        expect(all).toEqual(expect.arrayContaining(['Office', 'ShipCode Office', 'Jobs in progress', 'SC-1', 'Somchai', 'Recipient · Stop 1 · SIAM', 'You: Thanks']));
+        expect(mockChat.loadRooms).toHaveBeenCalledWith({ quiet: true });
+        await ReactTestRenderer.act(async () => byTestId(renderer, 'chat-room-r1').props.onPress());
+        expect(mockNavigate).toHaveBeenCalledWith('ChatRoom', expect.objectContaining({ roomId: 'r1' }));
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
+
+    it('says when the server has no chat, and retries on error', async () => {
+        mockChat = baseChat({ status: 'unavailable' });
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<DriverChatListScreen />);
+        });
+        expect(texts(renderer)).toContain('Chat is not available yet');
+        mockChat = baseChat({ status: 'error', error: 'offline' });
+        await ReactTestRenderer.act(async () => renderer.update(<DriverChatListScreen />));
+        expect(texts(renderer)).toContain('offline');
+        await ReactTestRenderer.act(async () => byTestId(renderer, 'chat-retry').props.onPress());
+        expect(mockChat.loadRooms).toHaveBeenCalledWith();
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
+});
+
+describe('chat room (10C)', () => {
+    const room = { id: 'r1', kind: 'recipient', title: 'Somchai', order_id: 'o1', stop_number: 1, phone: '0812345678' };
+
+    it('loads messages, marks them read and sends text and quick replies', async () => {
+        mockChat = baseChat({
+            rooms: [room],
+            getMessages: jest.fn(async () => [{ id: 'm1', type: 'text', text: 'Where are you?', from_me: false, created_at: new Date().toISOString() }]),
+        });
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<DriverChatRoomScreen route={{ params: { roomId: 'r1', room } }} />);
+            await flush();
+        });
+        expect(mockChat.getMessages).toHaveBeenCalledWith('r1', { limit: 50 });
+        expect(texts(renderer)).toContain('Where are you?');
+        expect(mockChat.markRead).toHaveBeenCalledWith('r1', 'm1');
+        expect(mockChat.updateRoom).toHaveBeenCalledWith('r1', { unread: 0 });
+
+        const input = renderer.root.findAll((node) => node.type === TextInput && node.props.testID === 'chat-input')[0];
+        await ReactTestRenderer.act(async () => input.props.onChangeText('On my way'));
+        await ReactTestRenderer.act(async () => {
+            byTestId(renderer, 'chat-send').props.onPress();
+            await flush();
+        });
+        expect(mockChat.sendMessage).toHaveBeenCalledWith('r1', { type: 'text', text: 'On my way' });
+        expect(texts(renderer)).toContain('On my way');
+
+        await ReactTestRenderer.act(async () => {
+            renderer.root.findAll((node) => node.props.testID === 'chat-quick' && typeof node.type !== 'string')[0].props.onPress();
+            await flush();
+        });
+        expect(mockChat.sendMessage).toHaveBeenLastCalledWith('r1', { type: 'text', text: 'Arrived' });
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
+
+    it('keeps a failed message with a retry', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        mockChat = baseChat({
+            rooms: [room],
+            sendMessage: jest
+                .fn()
+                .mockRejectedValueOnce(new Error('offline'))
+                .mockResolvedValueOnce({ id: 'm9', type: 'text', text: 'Hello', from_me: true, created_at: new Date().toISOString() }),
+        });
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<DriverChatRoomScreen route={{ params: { roomId: 'r1', room } }} />);
+            await flush();
+        });
+        const input = renderer.root.findAll((node) => node.type === TextInput && node.props.testID === 'chat-input')[0];
+        await ReactTestRenderer.act(async () => input.props.onChangeText('Hello'));
+        await ReactTestRenderer.act(async () => {
+            byTestId(renderer, 'chat-send').props.onPress();
+            await flush();
+        });
+        expect(texts(renderer)).toContain('Not sent. Tap to try again.');
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
+
+    it('shows a closed note instead of the composer', async () => {
+        mockChat = baseChat({ rooms: [{ ...room, closed: true }] });
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<DriverChatRoomScreen route={{ params: { roomId: 'r1' } }} />);
+            await flush();
+        });
+        expect(texts(renderer)).toContain('This chat is closed. Call if you still need to talk.');
+        expect(byTestId(renderer, 'chat-input')).toBeUndefined();
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
+});
+
+describe('voice typing (10V)', () => {
+    it('listens in Thai, shows the words and sends only when tapped', async () => {
+        const onSend = jest.fn();
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<VoiceTyping onCancel={jest.fn()} onSend={onSend} />);
+            await flush();
+        });
+        expect(mockSpeech.start).toHaveBeenCalledWith('th-TH');
+        expect(texts(renderer)).toContain('Listening… speak Thai');
+        await ReactTestRenderer.act(async () => mockSpeech.listener({ type: 'partial', text: 'ถึงแล้ว' }));
+        expect(texts(renderer).join('|')).toContain('ถึงแล้ว');
+        await ReactTestRenderer.act(async () => {
+            mockSpeech.listener({ type: 'final', text: 'ถึงแล้วครับ' });
+            mockSpeech.listener({ type: 'end' });
+        });
+        expect(onSend).not.toHaveBeenCalled();
+        const box = renderer.root.findAll((node) => node.type === TextInput && node.props.testID === 'voice-text')[0];
+        expect(box.props.value).toBe('ถึงแล้วครับ');
+        await ReactTestRenderer.act(async () => box.props.onChangeText('ถึงแล้วครับ รอหน้าตึก'));
+        await ReactTestRenderer.act(async () => byTestId(renderer, 'voice-send').props.onPress());
+        expect(onSend).toHaveBeenCalledWith('ถึงแล้วครับ รอหน้าตึก');
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
+
+    it('shows recognizer errors inline with a retry', async () => {
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<VoiceTyping onCancel={jest.fn()} onSend={jest.fn()} />);
+            await flush();
+        });
+        mockSpeech.start.mockClear();
+        await ReactTestRenderer.act(async () => mockSpeech.listener({ type: 'error', code: 7 }));
+        expect(texts(renderer).join('|')).toContain("Didn't catch that. Tap the mic and speak again.");
+        await ReactTestRenderer.act(async () => {
+            byTestId(renderer, 'voice-error').props.onPress();
+            await flush();
+        });
+        expect(mockSpeech.start).toHaveBeenCalledTimes(1);
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
+});

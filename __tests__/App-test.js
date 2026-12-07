@@ -20,6 +20,7 @@ jest.mock('../src/contexts/LanguageContext', () => ({ LanguageProvider: mockProv
 jest.mock('../src/contexts/TempStoreContext', () => ({ TempStoreProvider: mockProvider }));
 jest.mock('../src/contexts/NotificationContext', () => ({ NotificationProvider: mockProvider }));
 jest.mock('../src/contexts/ChatContext', () => ({ ChatProvider: mockProvider }));
+jest.mock('../src/contexts/DriverChatContext', () => ({ DriverChatProvider: mockProvider }));
 jest.mock('../src/contexts/LocationContext', () => ({ LocationProvider: mockProvider }));
 jest.mock('../src/contexts/ConfigContext', () => ({ ConfigProvider: mockProvider }));
 jest.mock('../src/contexts/ThemeContext', () => ({

@@ -14,6 +14,7 @@ import AppNavigator from './src/navigation/AppNavigator';
 import { ThemeProvider, useThemeContext } from './src/contexts/ThemeContext';
 import { NotificationProvider } from './src/contexts/NotificationContext';
 import { ChatProvider } from './src/contexts/ChatContext';
+import { DriverChatProvider } from './src/contexts/DriverChatContext';
 import { LocationProvider } from './src/contexts/LocationContext';
 import { ConfigProvider } from './src/contexts/ConfigContext';
 import config from './tamagui.config';
@@ -35,13 +36,15 @@ function AppContent(): React.JSX.Element {
                                                 <LocationProvider>
                                                     <TempStoreProvider>
                                                         <ChatProvider>
-                                                            <OrderManagerProvider>
-                                                                <AppNavigator />
-                                                                <Toasts extraInsets={{ bottom: 80 }} />
-                                                                <PortalHost name='MainPortal' />
-                                                                <PortalHost name='BottomSheetPanelPortal' />
-                                                                <PortalHost name='LocationPickerPortal' />
-                                                            </OrderManagerProvider>
+                                                            <DriverChatProvider>
+                                                                <OrderManagerProvider>
+                                                                    <AppNavigator />
+                                                                    <Toasts extraInsets={{ bottom: 80 }} />
+                                                                    <PortalHost name='MainPortal' />
+                                                                    <PortalHost name='BottomSheetPanelPortal' />
+                                                                    <PortalHost name='LocationPickerPortal' />
+                                                                </OrderManagerProvider>
+                                                            </DriverChatProvider>
                                                         </ChatProvider>
                                                     </TempStoreProvider>
                                                 </LocationProvider>

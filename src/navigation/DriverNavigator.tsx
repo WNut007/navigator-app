@@ -20,7 +20,7 @@ import {
 import { useTheme, Text, View, XStack, Image } from 'tamagui';
 import { navigatorConfig, get, config, toArray, getTheme } from '../utils';
 import { configCase } from '../utils/format';
-import { format } from "../utils/dates";
+import { format } from '../utils/dates';
 import { PortalHost } from '@gorhom/portal';
 import { useIsNotAuthenticated, useIsAuthenticated } from '../contexts/AuthContext';
 import { useTempStore } from '../contexts/TempStoreContext';
@@ -39,14 +39,15 @@ import IssueScreen from '../screens/IssueScreen';
 import CreateFuelReportScreen from '../screens/CreateFuelReportScreen';
 import EditFuelReportScreen from '../screens/EditFuelReportScreen';
 import FuelReportScreen from '../screens/FuelReportScreen';
-import ChatHomeScreen from '../screens/ChatHomeScreen';
 import ChatChannelScreen from '../screens/ChatChannelScreen';
 import ChatParticipantsScreen from '../screens/ChatParticipantsScreen';
 import CreateChatChannelScreen from '../screens/CreateChatChannelScreen';
 import DriverProfileScreen from '../screens/DriverProfileScreen';
 import DriverAccountScreen from '../screens/DriverAccountScreen';
 import { useOrderManager } from '../contexts/OrderManagerContext';
-import { useChat } from '../contexts/ChatContext';
+import { useDriverChat } from '../contexts/DriverChatContext';
+import DriverChatListScreen from '../screens/DriverChatListScreen';
+import DriverChatRoomScreen from '../screens/DriverChatRoomScreen';
 import useAppTheme from '../hooks/use-app-theme';
 import DriverLayout from '../layouts/DriverLayout';
 import DriverOnlineToggle from '../components/DriverOnlineToggle';
@@ -85,7 +86,7 @@ function getTabConfig(name, key, defaultValue = null) {
 const OWN_HEADER_SCREENS = ['ReportIssue'];
 
 function createTabScreens() {
-    const tabs = toArray(navigatorConfig('driverNavigator.tabs', 'DriverDashboardTab,DriverTaskTab,DriverAccountTab'));
+    const tabs = toArray(navigatorConfig('driverNavigator.tabs', 'DriverDashboardTab,DriverTaskTab,DriverChatTab,DriverAccountTab'));
     const screens = {
         DriverDashboardTab: {
             screen: DriverDashboardTab,
@@ -126,16 +127,23 @@ function createTabScreens() {
         },
         DriverChatTab: {
             screen: DriverChatTab,
-            options: () => {
-                const { unreadCount } = useChat();
+            options: ({ route }) => {
+                const { unread } = useDriverChat();
+                // the chat room is full screen: no tab bar, its own header
+                const focused = getFocusedRouteNameFromRoute(route) ?? 'ChatHome';
 
                 return {
                     tabBarLabel: tr(config('DRIVER_CHAT_TAB_LABEL', 'Chat')),
-                    tabBarBadge: unreadCount,
+                    headerShown: false,
+                    tabBarBadge: unread || undefined,
                     tabBarBadgeStyle: {
                         marginRight: -5,
-                        opacity: unreadCount ? 1 : 0.5,
+                        backgroundColor: BRAND.orange,
+                        color: '#fff',
+                        fontFamily: 'Anuphan',
+                        fontWeight: '700',
                     },
+                    ...(focused === 'ChatRoom' ? { tabBarStyle: { display: 'none' } } : {}),
                 };
             },
         },
@@ -335,7 +343,9 @@ const DriverReportTab = createNativeStackNavigator({
                     presentation: 'modal',
                     headerTitle: '',
                     headerLeft: (props) => (
-                        <Text color='$textPrimary' fontSize={20} fontWeight='bold'>{tr("Create a new Fuel Report")}</Text>
+                        <Text color='$textPrimary' fontSize={20} fontWeight='bold'>
+                            {tr('Create a new Fuel Report')}
+                        </Text>
                     ),
                     headerRight: (props) => <HeaderButton icon={faTimes} onPress={() => navigation.goBack()} />,
                     headerStyle: {
@@ -355,7 +365,8 @@ const DriverReportTab = createNativeStackNavigator({
                     presentation: 'modal',
                     headerTitle: '',
                     headerLeft: (props) => (
-                        <Text color='$textPrimary' fontSize={18} fontWeight='bold' numberOfLines={1}>{tr("Edit Fuel Report from")} {format(new Date(fuelReport.created_at), 'MMM dd, yyyy HH:mm')}
+                        <Text color='$textPrimary' fontSize={18} fontWeight='bold' numberOfLines={1}>
+                            {tr('Edit Fuel Report from')} {format(new Date(fuelReport.created_at), 'MMM dd, yyyy HH:mm')}
                         </Text>
                     ),
                     headerRight: (props) => <HeaderButton icon={faTimes} onPress={() => navigation.goBack()} />,
@@ -396,7 +407,9 @@ const DriverReportTab = createNativeStackNavigator({
                     presentation: 'modal',
                     headerTitle: '',
                     headerLeft: (props) => (
-                        <Text color='$textPrimary' fontSize={20} fontWeight='bold'>{tr("Create a new Issue")}</Text>
+                        <Text color='$textPrimary' fontSize={20} fontWeight='bold'>
+                            {tr('Create a new Issue')}
+                        </Text>
                     ),
                     headerRight: (props) => <HeaderButton icon={faTimes} onPress={() => navigation.goBack()} />,
                     headerStyle: {
@@ -416,7 +429,8 @@ const DriverReportTab = createNativeStackNavigator({
                     presentation: 'modal',
                     headerTitle: '',
                     headerLeft: (props) => (
-                        <Text color='$textPrimary' fontSize={18} fontWeight='bold' numberOfLines={1}>{tr("Edit Issue from")} {format(new Date(issue.created_at), 'MMM dd, yyyy HH:mm')}
+                        <Text color='$textPrimary' fontSize={18} fontWeight='bold' numberOfLines={1}>
+                            {tr('Edit Issue from')} {format(new Date(issue.created_at), 'MMM dd, yyyy HH:mm')}
                         </Text>
                     ),
                     headerRight: (props) => <HeaderButton icon={faTimes} onPress={() => navigation.goBack()} />,
@@ -457,12 +471,16 @@ const DriverChatTab = createNativeStackNavigator({
     initialRouteName: 'ChatHome',
     screens: {
         ChatHome: {
-            screen: ChatHomeScreen,
+            screen: DriverChatListScreen,
             options: ({ route, navigation }) => {
                 return {
                     headerShown: false,
                 };
             },
+        },
+        ChatRoom: {
+            screen: DriverChatRoomScreen,
+            options: () => ({ headerShown: false }),
         },
         ChatChannel: {
             screen: ChatChannelScreen,

@@ -180,6 +180,18 @@ export default class DriverAppAdapter extends BrowserAdapter {
             return this.routeOrder(method, id, action, subjectId, data, options);
         }
 
+        // ShipCode: chat (mobile request 8). Until the server has it, a 404/405 reads as "not available yet"
+        // (the chat tab shows that instead of an error).
+        if (resource === 'chats') {
+            try {
+                return await this.send(method, path, data, options);
+            } catch (error) {
+                // the list missing means no chat on the server; a missing room is a normal 404
+                if (error?.status === 405 || (error?.status === 404 && path === 'chats')) throw new FeatureNotAvailableError('Chat');
+                throw error;
+            }
+        }
+
         // ShipCode: issues (mobile request 6). Until the server has the endpoint, a 404/405 reads as "not available yet".
         if (resource === 'issues' && !action) {
             try {
