@@ -65,5 +65,5 @@ The upstream Navigator app calls `/v1` with the company API key embedded in the 
 ## Issues (live 2026-12-06, image 0f84c6b; rollback :2747c23)
 - `POST issues {category?: "driver", type, priority?, report, order_id?, photos?: [JPEG data URL or base64, ≤3, ≤10 MB]}` → 201 `{id, category, type, priority, status: "pending", title, report, order_id, photos: [{id, url}], created_at}`. 422 Thai message (missing report, unknown type/priority, photos), 403 for an order that is not the driver's (also for an unknown order id). 20 posts a minute per driver.
 - `GET issues?page=` → the driver's own issues, newest first, `{data, links, meta}`. Issues the office creates show the console's own category/type values.
-- Known: photo/file URLs are built from the server's configured address (`http://localhost:8000`), which a phone cannot open.
+- Photo/file URLs use the address the app called (localhost:8000 is rewritten on /driver/v1; image 17d2d28).
 
