@@ -57,7 +57,7 @@ Driver chats with the office (one room, always open) and with each recipient of 
 - **Live:** later over the socket (request 2) on `driver.{id}.chats`; until then the app polls (list every 20 s, open room every 5 s).
 - **App:** built against this contract (`src/utils/driver-chat.js`); a 404/405 shows "Chat is not available on the server yet".
 
-### 9. Customer tracking page + SMS link — priority: medium
+### 9. Customer tracking page + SMS link — priority: medium — LIVE 2026-12-07 (API 9c6d18b, console b249585; SMS waits for a provider, link LAN-only until a public host)
 - **Why:** like Lalamove: the recipient opens a web link and sees where the driver is. The app already sends live GPS; the console side needs a public page `track/{tracking_no}` (driver position, ETA, status, no personal data beyond the first name) and to send its link by SMS when the job starts.
 - **App change:** none needed; the job screen could later show "tracking link sent".
 - **With chat (request 8):** the page also shows the recipient's chat room with the driver and, while the driver shares live location, the moving map with ETA.
