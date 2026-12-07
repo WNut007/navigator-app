@@ -42,13 +42,25 @@ Append requests here (endpoint, why, request/response, priority). Nut forwards t
 - **Endpoints:** `POST fuel-reports {odometer, volume, metric_unit: "L", amount, currency: "THB", photo?: data URL, latitude?, longitude?}`, `GET fuel-reports?page=`
 - **Why:** Account → "Fuel log" ("coming soon" for now).
 
-### 8. Chat with the office / customer — priority: medium
-- **Endpoints:** `GET chats`, `GET chats/{id}/messages?after=`, `POST chats/{id}/messages {text, attachment?}`; new messages over the socket (needs request 2).
-- **Why:** the Chat tab is hidden until this exists.
+### 8. Chat with the office and recipients — priority: high (mockups 9C/10C/10L/10S/10V confirmed 2026-12-07)
+Driver chats with the office (one room, always open) and with each recipient of the jobs assigned to them (one room per stop that has a recipient; text, photo, location, live location). The recipient side is the public tracking page of request 9 (chat box + live map); the office side is the console.
+
+- **`GET chats`** → the driver's rooms, office first, then open jobs, then closed ones:
+  `[{ id, kind: "office"|"recipient", title, subtitle?, order_id?, tracking?, stop_id? (= payload.waypoints[].id / place id), stop_number?, place_name?, phone?, closed: bool, closes_at?, unread: int, last_message?: Message }]`.
+  Recipient rooms exist from dispatch for every stop with a recipient; they close 24 h after that stop is done (read-only after, hidden after 7 days).
+- **`GET chats/{id}/messages?after={message id}&before={message id}&limit=50`** → `Message[]`, oldest first.
+  `Message = { id, type: "text"|"photo"|"location"|"live_location"|"system", text?, photo_url?, location?: {lat, lng}, live?: {active, expires_at?, until_stop?: stop id, viewers: int}, from_me: bool, sender_name, created_at, read_at? }`.
+  `system` messages come from job events (started, arrived, delivered stop n) in Thai.
+- **`POST chats/{id}/messages`** `{type: "text", text}` | `{type: "photo", photo: JPEG data URL ≤ 10 MB, text?}` | `{type: "location", lat, lng}` → 201 Message. 422 Thai message; 409 when the room is closed.
+- **`POST chats/{id}/live-location`** `{until: "arrival"|15|30|60}` (minutes) → 201 Message (`live_location`, active). Position comes from the driver's GPS already sent to the server; it stops at `expires_at` or when `until_stop` is completed. **`DELETE chats/{id}/live-location`** → the message with `active: false`.
+- **`POST chats/{id}/read`** `{last_id}` → 204 (marks the office/recipient messages up to it as read; `read_at` for the other side).
+- **Live:** later over the socket (request 2) on `driver.{id}.chats`; until then the app polls (list every 20 s, open room every 5 s).
+- **App:** built against this contract (`src/utils/driver-chat.js`); a 404/405 shows "Chat is not available on the server yet".
 
 ### 9. Customer tracking page + SMS link — priority: medium
 - **Why:** like Lalamove: the recipient opens a web link and sees where the driver is. The app already sends live GPS; the console side needs a public page `track/{tracking_no}` (driver position, ETA, status, no personal data beyond the first name) and to send its link by SMS when the job starts.
 - **App change:** none needed; the job screen could later show "tracking link sent".
+- **With chat (request 8):** the page also shows the recipient's chat room with the driver and, while the driver shares live location, the moving map with ETA.
 
 ### 10. Distance / time to the current stop — priority: low
 - **Endpoint:** `GET orders/{id}/eta` → `{ distance_m, duration_s, current_waypoint }`
