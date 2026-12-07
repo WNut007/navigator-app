@@ -396,6 +396,7 @@ const DriverChatRoomScreen = ({ route }) => {
             ) : (
                 <FlatList
                     ref={listRef}
+                    style={styles.list}
                     data={rows}
                     keyExtractor={(row) => row.key}
                     renderItem={({ item: row }) =>
@@ -437,7 +438,7 @@ const DriverChatRoomScreen = ({ route }) => {
                 />
             ) : (
                 <>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quick} keyboardShouldPersistTaps='handled'>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.quickBar} contentContainerStyle={styles.quick} keyboardShouldPersistTaps='handled'>
                         {QUICK_REPLIES.map((reply) => (
                             <Pressable key={reply} onPress={() => sendText(tr(reply))} style={styles.quickChip} accessibilityRole='button' testID='chat-quick'>
                                 <Text color={BRAND.navy} fontSize={14} fontWeight='600'>
@@ -532,7 +533,10 @@ const styles = StyleSheet.create({
     liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#22C55E' },
     liveOff: { backgroundColor: BRAND.navyMuted },
     stopLive: { alignSelf: 'flex-start', paddingVertical: 2 },
-    quick: { gap: 8, paddingHorizontal: 16, paddingVertical: 8 },
+    list: { flex: 1 },
+    // fixed one-line bar: without flexGrow 0 it shares the height with the message list (tall when empty, squashed when full)
+    quickBar: { flexGrow: 0, flexShrink: 0 },
+    quick: { gap: 8, paddingHorizontal: 16, paddingVertical: 8, alignItems: 'center' },
     quickChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: BRAND.radius, borderWidth: 1, borderColor: BRAND.border, backgroundColor: '#fff' },
     composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 16, paddingTop: 10, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: BRAND.border },
     iconButton: { width: 44, height: 44, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: BRAND.border, alignItems: 'center', justifyContent: 'center' },
