@@ -370,3 +370,29 @@ describe('+ menu (10P)', () => {
         ReactTestRenderer.act(() => renderer.unmount());
     });
 });
+
+describe('after sending', () => {
+    it('scrolls the list down to the new message even when the driver had scrolled up', async () => {
+        mockChat = baseChat({ rooms: [{ id: 'r1', kind: 'recipient', title: 'Somchai' }] });
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<DriverChatRoomScreen route={{ params: { roomId: 'r1' } }} />);
+            await flush();
+        });
+        const list = renderer.root.findAll((node) => node.props.onScroll && node.props.onContentSizeChange)[0];
+        const scrollToEnd = jest.fn();
+        list.instance && (list.instance.scrollToEnd = scrollToEnd);
+        const raf = jest.spyOn(global, 'requestAnimationFrame').mockImplementation((fn) => fn());
+        ReactTestRenderer.act(() => list.props.onScroll({ nativeEvent: { contentOffset: { y: 0 }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } } }));
+        await ReactTestRenderer.act(async () => {
+            byTestId(renderer, 'chat-input').props.onChangeText('ถึงแล้วครับ');
+        });
+        await ReactTestRenderer.act(async () => {
+            byTestId(renderer, 'chat-send').props.onPress();
+            await flush();
+        });
+        expect(raf).toHaveBeenCalled();
+        raf.mockRestore();
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
+});

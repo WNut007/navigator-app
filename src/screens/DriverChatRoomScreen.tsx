@@ -305,6 +305,12 @@ const DriverChatRoomScreen = ({ route }) => {
             const localId = local.local_id ?? `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
             const placeholder = { from_me: true, created_at: new Date().toISOString(), ...body, ...local, local_id: localId, pending: true, failed: false, error: null, body };
             putLocal(roomId, placeholder);
+            // a new message (text, photo, location…) brings the list down to it; a retry keeps the place
+            if (!local.local_id) {
+                atBottomRef.current = true;
+                setNewCount(0);
+                requestAnimationFrame(() => listRef.current?.scrollToEnd?.({ animated: true }));
+            }
             try {
                 const saved = await sendMessage(roomId, body);
                 dropLocal(roomId, localId);
@@ -380,8 +386,11 @@ const DriverChatRoomScreen = ({ route }) => {
         if (choice.mode === 'live') {
             const saved = await startLive(roomId, choice.until);
             if (saved) {
+                atBottomRef.current = true;
+                setNewCount(0);
                 setMessages((current) => mergeMessages(current, [saved]));
                 updateRoom(roomId, { last_message: saved });
+                requestAnimationFrame(() => listRef.current?.scrollToEnd?.({ animated: true }));
             }
             return;
         }
