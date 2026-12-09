@@ -26,7 +26,19 @@ jest.mock('@react-navigation/native', () => ({
     useFocusEffect: (fn) => require('react').useEffect(fn, []),
 }));
 let mockChat;
-jest.mock('../src/contexts/DriverChatContext', () => ({ useDriverChat: () => mockChat }));
+jest.mock('../src/contexts/DriverChatContext', () => ({
+    // the outbox (sending/failed messages) is real state, like the provider's
+    useDriverChat: () => {
+        const React = require('react');
+        const [outbox, setOutbox] = React.useState({});
+        const putLocal = React.useCallback(
+            (roomId, message) => setOutbox((current) => ({ ...current, [roomId]: [...(current[roomId] ?? []).filter((m) => m.local_id !== message.local_id), message] })),
+            []
+        );
+        const dropLocal = React.useCallback((roomId, localId) => setOutbox((current) => ({ ...current, [roomId]: (current[roomId] ?? []).filter((m) => m.local_id !== localId) })), []);
+        return { outbox, putLocal, dropLocal, ...mockChat };
+    },
+}));
 const mockSpeech = { start: jest.fn(), stop: jest.fn(), cancel: jest.fn(), listener: null };
 jest.mock('../src/native/speech', () => ({
     ...jest.requireActual('../src/native/speech'),

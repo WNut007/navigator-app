@@ -33,6 +33,23 @@ export class RequestTimeoutError extends Error {
     }
 }
 
+// ShipCode: a 429 (rate limit) means the server did not handle the call, so it is safe to send again. Wait what
+// Retry-After says (seconds or an HTTP date), capped, else back off 2 s, 4 s, 8 s. A call that still gets 429 fails
+// with the server's message (chat bubbles then show "not sent · tap to send again").
+export const RATE_LIMIT_RETRIES = 3;
+export const RATE_LIMIT_MAX_WAIT_MS = 60000;
+
+export function retryAfterMs(value, attempt = 0, now = Date.now()) {
+    const fallback = Math.min(RATE_LIMIT_MAX_WAIT_MS, 2000 * 2 ** attempt);
+    if (value === null || value === undefined || value === '') return fallback;
+    const seconds = Number(value);
+    if (Number.isFinite(seconds)) return Math.min(RATE_LIMIT_MAX_WAIT_MS, Math.max(0, seconds * 1000));
+    const at = Date.parse(String(value));
+    return Number.isFinite(at) ? Math.min(RATE_LIMIT_MAX_WAIT_MS, Math.max(0, at - now)) : fallback;
+}
+
+export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const timeoutFor = (path, options) => options?.timeoutMs ?? (/\/proofs\//.test(String(path)) ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
 const MAX_PAGES = 10;
 
@@ -90,7 +107,21 @@ export default class DriverAppAdapter extends BrowserAdapter {
      * Reads the session token at request time, not when the client was built: right after login
      * the screens start loading before React has rebuilt the client with the new token.
      */
-    request(path, method = 'GET', data = {}, options = {}) {
+    async request(path, method = 'GET', data = {}, options = {}) {
+        const retries = options?.rateLimitRetries ?? RATE_LIMIT_RETRIES;
+        for (let attempt = 0; ; attempt += 1) {
+            try {
+                return await this.requestOnce(path, method, data, options);
+            } catch (error) {
+                if (error?.status !== 429 || attempt >= retries) throw error;
+                const delay = retryAfterMs(error.retryAfter, attempt);
+                console.warn(`[driver-api] 429 on ${method} ${path}, retry ${attempt + 1}/${retries} in ${Math.round(delay / 1000)} s`);
+                await wait(delay);
+            }
+        }
+    }
+
+    requestOnce(path, method = 'GET', data = {}, options = {}) {
         let token = null;
         try {
             token = storage.getString('_driver_token') || this.token;
@@ -132,10 +163,14 @@ export default class DriverAppAdapter extends BrowserAdapter {
             .catch(() => null)
             .then((json) => {
                 if (!response.ok) {
-                    const message = json?.errors?.[0] ?? json?.message ?? (response.status >= 500 ? `Server error (${response.status}). Please try again.` : response.statusText || `Request failed (${response.status}).`);
+                    const message =
+                        json?.errors?.[0] ??
+                        json?.message ??
+                        (response.status >= 500 ? `Server error (${response.status}). Please try again.` : response.statusText || `Request failed (${response.status}).`);
                     const error = new Error(message);
                     error.status = response.status;
                     error.code = json?.code ?? null;
+                    if (response.status === 429) error.retryAfter = response.headers?.get?.('Retry-After') ?? null;
                     throw error;
                 }
                 if (json === null) {

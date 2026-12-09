@@ -9,6 +9,7 @@ import { useAuth } from './AuthContext';
 import useStorage from '../hooks/use-storage';
 import useFleetbase from '../hooks/use-fleetbase';
 import { tr } from '../utils/tr';
+import { backgroundHttpConfig } from '../utils/location-upload';
 import { notifySessionExpired } from '../utils/session-events';
 
 const LocationContext = createContext({
@@ -95,23 +96,10 @@ export const LocationProvider = ({ children }) => {
         [location, adapter]
     );
 
-    // Get the HTTP configuration for background geolocation tracking
+    // Get the HTTP configuration for background geolocation tracking (batched: see utils/location-upload)
     const getHttpConfig = useCallback(() => {
         if (!adapter || !driver?.id || !authToken) return {};
-
-        return {
-            // ShipCode: the native background uploader posts straight to the driver API (no JS adapter in between)
-            url: `${adapter.host}/driver/v1/location`,
-            headers: {
-                Authorization: `Bearer ${authToken}`,
-                'Content-Type': 'application/json',
-                Accept: 'application/json',
-                'User-Agent': 'shipcode-driver-app (background)',
-            },
-            httpRootProperty: '.',
-            locationTemplate:
-                '{"latitude":<%= latitude %>,"longitude":<%= longitude %>,"heading":<%= heading %>,"speed":<%= speed %>,"altitude":<%= altitude %>,"timestamp":"<%= timestamp %>","activity":"<%= activity.type %>","is_moving":<%= is_moving %>,"battery":{"level":<%= battery.level %>,"is_charging":<%= battery.is_charging %>}}',
-        };
+        return backgroundHttpConfig({ host: adapter.host, token: authToken });
     }, [adapter, driver?.id, authToken]);
 
     // Callback to handle location updates.

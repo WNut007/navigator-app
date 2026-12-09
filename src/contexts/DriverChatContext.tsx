@@ -24,6 +24,9 @@ export const DriverChatProvider = ({ children }) => {
     const activeRoomRef = useRef(null);
     // 9N: { room, more, at } for the in-app banner
     const [notice, setNotice] = useState(null);
+    // messages being sent or that failed, per room: kept here (not in the room screen) so a failed send stays on
+    // screen with "not sent · tap to send again" after the driver leaves the room and comes back. In memory only.
+    const [outbox, setOutbox] = useState({});
 
     const loadRooms = useCallback(async ({ quiet = false } = {}) => {
         const api = adapterRef.current;
@@ -62,6 +65,7 @@ export const DriverChatProvider = ({ children }) => {
             roomsRef.current = [];
             setNotice(null);
             setRooms([]);
+            setOutbox({});
             setStatus('idle');
             return;
         }
@@ -94,6 +98,22 @@ export const DriverChatProvider = ({ children }) => {
     }, []);
     const dismissNotice = useCallback(() => setNotice(null), []);
 
+    const putLocal = useCallback((roomId, message) => {
+        setOutbox((current) => {
+            const list = (current[roomId] ?? []).filter((item) => item.local_id !== message.local_id);
+            return { ...current, [roomId]: [...list, message] };
+        });
+    }, []);
+    const dropLocal = useCallback((roomId, localId) => {
+        setOutbox((current) => {
+            if (!current[roomId]) return current;
+            const list = current[roomId].filter((item) => item.local_id !== localId);
+            const next = { ...current, [roomId]: list };
+            if (!list.length) delete next[roomId];
+            return next;
+        });
+    }, []);
+
     const api = useMemo(
         () => ({
             getMessages: (id, params = {}) => adapterRef.current.get(`chats/${id}/messages`, params),
@@ -106,8 +126,8 @@ export const DriverChatProvider = ({ children }) => {
     );
 
     const value = useMemo(
-        () => ({ rooms, status, error, unread: unreadTotal(rooms), notice, loadRooms, updateRoom, setActiveRoom, dismissNotice, ...api }),
-        [rooms, status, error, notice, loadRooms, updateRoom, setActiveRoom, dismissNotice, api]
+        () => ({ rooms, status, error, unread: unreadTotal(rooms), notice, outbox, loadRooms, updateRoom, setActiveRoom, dismissNotice, putLocal, dropLocal, ...api }),
+        [rooms, status, error, notice, outbox, loadRooms, updateRoom, setActiveRoom, dismissNotice, putLocal, dropLocal, api]
     );
 
     return <DriverChatContext.Provider value={value}>{children}</DriverChatContext.Provider>;

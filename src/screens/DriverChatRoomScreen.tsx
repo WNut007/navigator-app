@@ -194,12 +194,15 @@ const DriverChatRoomScreen = ({ route }) => {
     const insets = useSafeAreaInsets();
     const bottomGap = useBottomGap(10);
     const { adapter } = useFleetbase();
-    const { rooms, updateRoom, setActiveRoom, getMessages, sendMessage, startLive, stopLive, markRead } = useDriverChat();
+    const { rooms, outbox, updateRoom, setActiveRoom, putLocal, dropLocal, getMessages, sendMessage, startLive, stopLive, markRead } = useDriverChat();
     const { allActiveOrders = [] } = useOrderManager();
     const { location } = useLocation();
     const roomId = route?.params?.roomId;
     const room = rooms.find((item) => item.id === roomId) ?? route?.params?.room ?? { id: roomId };
-    const [messages, setMessages] = useState([]);
+    // server messages; sending/failed ones live in the chat context (outbox) so they survive leaving the room
+    const [serverMessages, setMessages] = useState([]);
+    const localMessages = outbox?.[roomId];
+    const messages = useMemo(() => (localMessages?.length ? mergeMessages(serverMessages, localMessages) : serverMessages), [serverMessages, localMessages]);
     const [loadState, setLoadState] = useState('loading');
     const [draft, setDraft] = useState('');
     const [photo, setPhoto] = useState(null);
@@ -236,7 +239,7 @@ const DriverChatRoomScreen = ({ route }) => {
                 const after = initial ? null : lastServerId(messagesRef.current);
                 const result = await getMessages(roomId, after ? { after } : { limit: 50 });
                 const list = Array.isArray(result) ? result : (result?.data ?? []);
-                setMessages((current) => mergeMessages(initial ? current.filter((message) => message.local_id) : current, list));
+                setMessages((current) => mergeMessages(initial ? [] : current, list));
                 if (initial && openUnreadRef.current > 0) {
                     const id = unreadDividerId(list, openUnreadRef.current);
                     if (id) setDivider({ id, count: openUnreadRef.current });
@@ -296,37 +299,37 @@ const DriverChatRoomScreen = ({ route }) => {
 
     const send = useCallback(
         async (body, local = {}) => {
-            const localId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-            const placeholder = { local_id: localId, from_me: true, pending: true, created_at: new Date().toISOString(), ...body, ...local, body };
-            setMessages((current) => mergeMessages(current, [placeholder]));
+            const localId = local.local_id ?? `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            const placeholder = { from_me: true, created_at: new Date().toISOString(), ...body, ...local, local_id: localId, pending: true, failed: false, error: null, body };
+            putLocal(roomId, placeholder);
             try {
                 const saved = await sendMessage(roomId, body);
-                setMessages((current) =>
-                    mergeMessages(
-                        current.filter((message) => message.local_id !== localId),
-                        saved ? [saved] : []
-                    )
-                );
-                if (saved) updateRoom(roomId, { last_message: saved });
+                dropLocal(roomId, localId);
+                if (saved) {
+                    setMessages((current) => mergeMessages(current, [saved]));
+                    updateRoom(roomId, { last_message: saved });
+                }
                 return true;
             } catch (err) {
                 console.warn('Error sending chat message:', err);
                 // 409: the room closed (24 h after the stop); no retry, the composer turns into the closed note
                 const closedNow = err?.status === 409;
-                setMessages((current) =>
-                    current.map((message) => (message.local_id === localId ? { ...message, pending: false, failed: true, closed: closedNow, error: err?.message } : message))
-                );
+                putLocal(roomId, { ...placeholder, pending: false, failed: true, closed: closedNow, error: err?.message ?? null });
                 if (closedNow) updateRoom(roomId, { closed: true });
                 return false;
             }
         },
-        [roomId, sendMessage, updateRoom]
+        [roomId, sendMessage, updateRoom, putLocal, dropLocal]
     );
 
-    const retry = (message) => {
-        setMessages((current) => current.filter((item) => item.local_id !== message.local_id));
-        send(message.body, message.local_photo ? { local_photo: message.local_photo } : {});
-    };
+    // same bubble, sent again (keeps its place and photo)
+    const retry = (message) =>
+        send(message.body, {
+            local_id: message.local_id,
+            created_at: message.created_at,
+            ...(message.local_photo ? { local_photo: message.local_photo } : {}),
+            ...(message.location ? { location: message.location } : {}),
+        });
 
     const sendText = (value = draft) => {
         toBottom(false);

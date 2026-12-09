@@ -3,7 +3,7 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { FlatList, Pressable, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, Spinner } from 'tamagui';
-import { MagnifyingGlass, Checks, ChatCircleText, Buildings, X } from 'phosphor-react-native';
+import { MagnifyingGlass, Checks, ChatCircleText, Buildings, WarningCircle, X } from 'phosphor-react-native';
 import { useDriverChat } from '../contexts/DriverChatContext';
 import { format } from '../utils/dates';
 import { roomSections, roomSubtitle, messagePreview, initials } from '../utils/driver-chat';
@@ -41,7 +41,7 @@ export const RoomAvatar = ({ room, size = 48 }) => {
     );
 };
 
-const RoomRow = ({ room, onPress, dim }) => {
+const RoomRow = ({ room, onPress, dim, failed = false }) => {
     const unread = room.unread > 0;
     const last = room.last_message;
     return (
@@ -60,9 +60,18 @@ const RoomRow = ({ room, onPress, dim }) => {
                     {roomSubtitle(room)}
                 </Text>
                 <View style={styles.line}>
-                    <Text color={unread ? BRAND.navy : BRAND.textSecondary} fontSize={14} fontWeight={unread ? '600' : '400'} numberOfLines={1} style={styles.flex}>
-                        {messagePreview(last)}
-                    </Text>
+                    {failed ? (
+                        <View style={[styles.line, styles.flex]} testID={`chat-room-failed-${room.id}`}>
+                            <WarningCircle size={16} color={BRAND.red} />
+                            <Text color={BRAND.red} fontSize={14} fontWeight='600' numberOfLines={1} style={styles.flex}>
+                                {tr('Not sent')}
+                            </Text>
+                        </View>
+                    ) : (
+                        <Text color={unread ? BRAND.navy : BRAND.textSecondary} fontSize={14} fontWeight={unread ? '600' : '400'} numberOfLines={1} style={styles.flex}>
+                            {messagePreview(last)}
+                        </Text>
+                    )}
                     {unread ? (
                         <View style={styles.badge}>
                             <Text color='#fff' fontSize={12} fontWeight='700'>
@@ -81,7 +90,7 @@ const RoomRow = ({ room, onPress, dim }) => {
 const DriverChatListScreen = () => {
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
-    const { rooms, status, error, loadRooms } = useDriverChat();
+    const { rooms, status, error, loadRooms, outbox } = useDriverChat();
     const [filter, setFilter] = useState('all');
     const [query, setQuery] = useState('');
     const [refreshing, setRefreshing] = useState(false);
@@ -118,7 +127,7 @@ const DriverChatListScreen = () => {
             </View>
             <View style={styles.group}>
                 {section.rooms.map((room) => (
-                    <RoomRow key={room.id} room={room} dim={section.closed} onPress={() => openRoom(room)} />
+                    <RoomRow key={room.id} room={room} dim={section.closed} failed={Boolean(outbox?.[room.id]?.some((message) => message.failed))} onPress={() => openRoom(room)} />
                 ))}
             </View>
         </View>
