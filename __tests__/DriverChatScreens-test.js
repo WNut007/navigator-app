@@ -14,7 +14,7 @@ jest.mock('react-native-maps', () => {
     const Map = ({ children }) => <View>{children}</View>;
     return { __esModule: true, default: Map, Marker: () => null, Polyline: () => null };
 });
-jest.mock('react-native-image-picker', () => ({ launchCamera: jest.fn() }));
+jest.mock('react-native-image-picker', () => ({ launchCamera: jest.fn(), launchImageLibrary: jest.fn() }));
 jest.mock('../src/utils/camera-permission', () => ({ ensureCameraPermission: jest.fn(async () => true) }));
 jest.mock('../src/hooks/use-bottom-gap', () => () => 10);
 jest.mock('../src/hooks/use-fleetbase', () => () => ({ adapter: { get: jest.fn() } }));
@@ -336,6 +336,37 @@ describe('new messages (10N / 9N)', () => {
         await ReactTestRenderer.act(async () => card.props.onPress());
         expect(mockChat.dismissNotice).toHaveBeenCalled();
         expect(onOpen).toHaveBeenCalledWith(notice.room);
+        ReactTestRenderer.act(() => renderer.unmount());
+    });
+});
+
+describe('+ menu (10P)', () => {
+    it('opens the menu, sends from the photo library and opens the location sheet on the chosen option', async () => {
+        const picker = require('react-native-image-picker');
+        mockChat = baseChat({ rooms: [{ id: 'r1', kind: 'recipient', title: 'Somchai' }] });
+        let renderer;
+        await ReactTestRenderer.act(async () => {
+            renderer = ReactTestRenderer.create(<DriverChatRoomScreen route={{ params: { roomId: 'r1' } }} />);
+            await flush();
+        });
+        expect(byTestId(renderer, 'chat-share-location')).toBeUndefined();
+        await ReactTestRenderer.act(async () => byTestId(renderer, 'chat-attach').props.onPress());
+        expect(byTestId(renderer, 'chat-attach-panel')).toBeDefined();
+        expect(byTestId(renderer, 'chat-attach-file').props.disabled).toBe(true);
+
+        picker.launchImageLibrary.mockImplementation((options, done) => done({ assets: [{ base64: 'AAA', type: 'image/jpeg', uri: 'file://a.jpg' }] }));
+        await ReactTestRenderer.act(async () => {
+            byTestId(renderer, 'chat-attach-gallery').props.onPress();
+            await flush();
+        });
+        expect(mockChat.sendMessage).toHaveBeenCalledWith('r1', { type: 'photo', photo: 'data:image/jpeg;base64,AAA' });
+        expect(byTestId(renderer, 'chat-attach-panel')).toBeUndefined();
+
+        await ReactTestRenderer.act(async () => byTestId(renderer, 'chat-attach').props.onPress());
+        await ReactTestRenderer.act(async () => byTestId(renderer, 'chat-attach-location').props.onPress());
+        const sheet = renderer.root.findAll((node) => node.props.initialMode && typeof node.type !== 'string')[0];
+        expect(sheet.props.visible).toBe(true);
+        expect(sheet.props.initialMode).toBe('once');
         ReactTestRenderer.act(() => renderer.unmount());
     });
 });

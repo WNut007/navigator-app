@@ -53,12 +53,18 @@ describe('home screen (2R)', () => {
     const ReactTestRenderer = require('react-test-renderer');
     const mockNavigate = jest.fn();
     let mockOrders = [];
+    let mockOnline = true;
+    let mockError = null;
+    const mockReload = jest.fn();
+    const mockToggle = jest.fn(async () => {});
     jest.doMock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: mockNavigate }) }));
     jest.doMock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
     jest.doMock('react-native-linear-gradient', () => () => null);
     jest.doMock('react-native-config', () => ({ __esModule: true, default: {} }));
     jest.doMock('../src/utils/format', () => ({ titleize: (s) => s }));
-    jest.doMock('react-native-mmkv', () => ({ createMMKV: () => ({ getString: () => undefined, set: () => {}, remove: () => {}, getAllKeys: () => [], addOnValueChangedListener: () => ({ remove: () => {} }) }) }));
+    jest.doMock('react-native-mmkv', () => ({
+        createMMKV: () => ({ getString: () => undefined, set: () => {}, remove: () => {}, getAllKeys: () => [], addOnValueChangedListener: () => ({ remove: () => {} }) }),
+    }));
     jest.doMock('@backpackapp-io/react-native-toast', () => ({ toast: Object.assign(jest.fn(), { error: jest.fn() }) }));
     jest.doMock('phosphor-react-native', () => new Proxy({}, { get: () => () => null }));
     jest.doMock('../src/components/StatusTag', () => ({ __esModule: true, default: ({ status }) => status, StatusTag: ({ status }) => status }));
@@ -68,10 +74,22 @@ describe('home screen (2R)', () => {
         return { Text: ({ children }) => React.createElement(Text, null, children), Spinner: () => null };
     });
     jest.doMock('../src/contexts/AuthContext', () => ({
-        useAuth: () => ({ driver: { getAttribute: (key) => ({ name: 'ทดสอบ socket', 'vehicle.plate_number': 'QA-APP-001' })[key] }, isOnline: true, toggleOnline: jest.fn(), isUpdating: false }),
+        useAuth: () => ({
+            driver: { getAttribute: (key) => ({ name: 'ทดสอบ socket', 'vehicle.plate_number': 'QA-APP-001' })[key] },
+            isOnline: mockOnline,
+            toggleOnline: mockToggle,
+            isUpdating: false,
+        }),
     }));
     jest.doMock('../src/contexts/OrderManagerContext', () => ({
-        useOrderManager: () => ({ allActiveOrders: mockOrders, allRecentOrders: [], isFetchingActiveOrders: false, reloadActiveOrders: jest.fn(), reloadRecentOrders: jest.fn() }),
+        useOrderManager: () => ({
+            allActiveOrders: mockOrders,
+            allRecentOrders: [],
+            isFetchingActiveOrders: false,
+            activeOrdersError: mockError,
+            reloadActiveOrders: mockReload,
+            reloadRecentOrders: jest.fn(),
+        }),
     }));
 
     const today = new Date();
@@ -87,7 +105,13 @@ describe('home screen (2R)', () => {
 
     it('shows the started job with a button into it, and today’s counts', async () => {
         mockOrders = [
-            { id: 'm', status: 'enroute', scheduled_at: todayAt(10), tracking_number: { tracking_number: 'DSV2901900948TH' }, payload: { waypoints: ['CW', 'SP', 'EM'].map((n, i) => ({ id: n, name: n, tracking: i === 0 ? 'completed' : undefined })) } },
+            {
+                id: 'm',
+                status: 'enroute',
+                scheduled_at: todayAt(10),
+                tracking_number: { tracking_number: 'DSV2901900948TH' },
+                payload: { waypoints: ['CW', 'SP', 'EM'].map((n, i) => ({ id: n, name: n, tracking: i === 0 ? 'completed' : undefined })) },
+            },
             { id: 'w', status: 'dispatched', scheduled_at: todayAt(16), payload: { pickup: { id: 'p', name: 'P' }, dropoff: { id: 'd', name: 'D' } } },
         ];
         const root = await render();
@@ -102,5 +126,23 @@ describe('home screen (2R)', () => {
         const root = await render();
         expect(root.findAllByProps({ testID: 'home-next-job' })).toHaveLength(0);
         root.findByProps({ testID: 'home-today' });
+    });
+
+    it('4G: an icon box when there are no jobs, with Go online when offline and Try again when the load failed', async () => {
+        mockOrders = [];
+        let root = await render();
+        root.findByProps({ testID: 'home-jobs-empty' });
+
+        mockOnline = false;
+        root = await render();
+        await ReactTestRenderer.act(async () => root.findByProps({ testID: 'home-jobs-offline-action' }).props.onPress());
+        expect(mockToggle).toHaveBeenCalledWith(true);
+
+        mockOnline = true;
+        mockError = 'offline';
+        root = await render();
+        await ReactTestRenderer.act(async () => root.findByProps({ testID: 'home-jobs-error-action' }).props.onPress());
+        expect(mockReload).toHaveBeenCalled();
+        mockError = null;
     });
 });

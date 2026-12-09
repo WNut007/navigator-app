@@ -4,13 +4,14 @@ import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, Spinner } from 'tamagui';
 import LinearGradient from 'react-native-linear-gradient';
-import { ArrowRight, CalendarBlank, CaretLeft, CaretRight, Clock, Package } from 'phosphor-react-native';
+import { ArrowRight, CalendarBlank, CaretLeft, CaretRight, Clock, CloudSlash, Package, XCircle } from 'phosphor-react-native';
 import { toast } from '@backpackapp-io/react-native-toast';
 import { useAuth } from '../contexts/AuthContext';
 import { useOrderManager } from '../contexts/OrderManagerContext';
 import { buildWeek, orderSummary, orderDay, plainOrder } from '../utils/home-week';
 import { nextJob, todayStats } from '../utils/home-today';
 import { NextJobCard, TodayCard } from '../components/HomeToday';
+import EmptyState from '../components/EmptyState';
 import { format, addDays } from '../utils/dates';
 import { titleize } from '../utils/format';
 import { BRAND } from '../constants/brand';
@@ -103,7 +104,7 @@ const DriverDashboardScreen = () => {
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
     const { driver, isOnline, toggleOnline, isUpdating } = useAuth();
-    const { allActiveOrders, allRecentOrders, isFetchingActiveOrders, reloadActiveOrders, reloadRecentOrders } = useOrderManager();
+    const { allActiveOrders, allRecentOrders, isFetchingActiveOrders, activeOrdersError, reloadActiveOrders, reloadRecentOrders } = useOrderManager();
     const todayKey = format(new Date(), 'yyyy-MM-dd');
     const [selectedKey, setSelectedKey] = useState(todayKey);
     const [weekAnchor, setWeekAnchor] = useState(new Date());
@@ -253,10 +254,33 @@ const DriverDashboardScreen = () => {
                 </View>
             ) : dayOrders.length ? (
                 dayOrders.map((order) => <JobCard key={order.id} order={order} onPress={() => openOrder(order)} />)
+            ) : activeOrdersError ? (
+                <EmptyState
+                    icon={CloudSlash}
+                    tone='error'
+                    title={tr('Could not load jobs')}
+                    note={tr('Could not reach the server. Check the internet and try again.')}
+                    actionLabel={tr('Try again')}
+                    onAction={refresh}
+                    testID='home-jobs-error'
+                />
+            ) : !isOnline ? (
+                <EmptyState
+                    icon={XCircle}
+                    title={selectedKey === todayKey ? tr('No jobs today') : tr('No jobs on {date}', { date: format(new Date(`${selectedKey}T00:00:00`), 'd MMM') })}
+                    note={tr('You are offline. Go online so the office can send you jobs.')}
+                    actionLabel={tr('Go online')}
+                    onAction={handleToggleOnline}
+                    busy={isUpdating}
+                    testID='home-jobs-offline'
+                />
             ) : (
-                <View style={styles.empty}>
-                    <Text color={BRAND.textSecondary}>{tr('No jobs on this day. Pull down to refresh.')}</Text>
-                </View>
+                <EmptyState
+                    icon={CalendarBlank}
+                    title={selectedKey === todayKey ? tr('No jobs today') : tr('No jobs on {date}', { date: format(new Date(`${selectedKey}T00:00:00`), 'd MMM') })}
+                    note={tr('Pick another day in the week strip above, or pull down to refresh.')}
+                    testID='home-jobs-empty'
+                />
             )}
         </ScrollView>
     );

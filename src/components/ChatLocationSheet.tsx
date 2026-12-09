@@ -26,7 +26,7 @@ export const placePoint = (place) => {
  * 10L: send the driver's position in a chat — live (default; stops by itself at the chosen time or when the stop
  * is delivered) or once. `onSend({ mode: 'live', until } | { mode: 'once', lat, lng })` returns a promise.
  */
-const ChatLocationSheet = ({ visible, name, stopPlace, canLiveUntilStop = true, onClose, onSend }) => {
+const ChatLocationSheet = ({ visible, name, stopPlace, canLiveUntilStop = true, initialMode = 'live', onClose, onSend }) => {
     const insets = useSafeAreaInsets();
     const { location, trackLocation } = useLocation();
     const [mode, setMode] = useState('live');
@@ -40,6 +40,8 @@ const ChatLocationSheet = ({ visible, name, stopPlace, canLiveUntilStop = true, 
     useEffect(() => {
         if (visible) {
             setError(null);
+            // 10P: "Location" opens on send once, "Live location" on live
+            setMode(initialMode === 'once' ? 'once' : 'live');
             // a fresh fix for the map and the "send once" position
             trackLocation?.();
         }

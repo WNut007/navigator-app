@@ -1,17 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
-import { FlatList, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Image, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, Spinner } from 'tamagui';
-import { ArrowDown, ArrowLeft, Camera, Checks, Check, Microphone, PaperPlaneRight, Phone, WarningCircle, X } from 'phosphor-react-native';
+import { ArrowDown, ArrowLeft, Plus, Checks, Check, Microphone, PaperPlaneRight, Phone, WarningCircle, X } from 'phosphor-react-native';
 import MapView, { Marker } from 'react-native-maps';
-import { launchCamera } from 'react-native-image-picker';
+import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { useDriverChat } from '../contexts/DriverChatContext';
 import { useOrderManager } from '../contexts/OrderManagerContext';
 import { useLocation } from '../contexts/LocationContext';
 import useFleetbase from '../hooks/use-fleetbase';
 import useBottomGap from '../hooks/use-bottom-gap';
 import ChatLocationSheet from '../components/ChatLocationSheet';
+import ChatAttachPanel from '../components/ChatAttachPanel';
 import VoiceTyping, { voiceTypingSupported } from '../components/VoiceTyping';
 import { RoomAvatar } from './DriverChatListScreen';
 import { ensureCameraPermission } from '../utils/camera-permission';
@@ -206,7 +207,9 @@ const DriverChatRoomScreen = ({ route }) => {
     const [loadState, setLoadState] = useState('loading');
     const [draft, setDraft] = useState('');
     const [photo, setPhoto] = useState(null);
+    // location sheet: false | 'live' | 'once' (which option it opens on); 10P + menu open or not
     const [sheet, setSheet] = useState(false);
+    const [attach, setAttach] = useState(false);
     const [voice, setVoice] = useState(false);
     const listRef = useRef(null);
     const messagesRef = useRef(messages);
@@ -339,9 +342,32 @@ const DriverChatRoomScreen = ({ route }) => {
         send({ type: 'text', text: textValue });
     };
 
+    const PHOTO_OPTIONS = { mediaType: 'photo', includeBase64: true, maxWidth: 1280, maxHeight: 1280, quality: 0.7 };
+    const sendPicked = (response) => {
+        if (response?.didCancel) return;
+        const asset = response?.assets?.[0];
+        if (response?.errorCode || !asset?.base64) return;
+        const dataUrl = `data:${asset.type ?? 'image/jpeg'};base64,${asset.base64}`;
+        send({ type: 'photo', photo: dataUrl }, { local_photo: asset.uri ?? dataUrl });
+    };
+    const pickFromGallery = () => launchImageLibrary({ ...PHOTO_OPTIONS, selectionLimit: 1 }, sendPicked);
+
+    // 10P: the + menu
+    const toggleAttach = () => {
+        if (!attach) Keyboard.dismiss();
+        setAttach(!attach);
+    };
+    const onAttach = (key) => {
+        setAttach(false);
+        if (key === 'camera') takePhoto();
+        else if (key === 'gallery') pickFromGallery();
+        else if (key === 'location') setSheet('once');
+        else if (key === 'live') setSheet('live');
+    };
+
     const takePhoto = async () => {
         if (!(await ensureCameraPermission())) return;
-        launchCamera({ mediaType: 'photo', includeBase64: true, maxWidth: 1280, maxHeight: 1280, quality: 0.7, saveToPhotos: false }, (response) => {
+        launchCamera({ ...PHOTO_OPTIONS, saveToPhotos: false }, (response) => {
             if (response?.didCancel) return;
             const asset = response?.assets?.[0];
             if (response?.errorCode || !asset?.base64) return;
@@ -538,20 +564,23 @@ const DriverChatRoomScreen = ({ route }) => {
                                 </Text>
                             </Pressable>
                         ))}
-                        <Pressable onPress={() => setSheet(true)} style={styles.quickChip} accessibilityRole='button' testID='chat-share-location'>
-                            <Text color={BRAND.navy} fontSize={14} fontWeight='600'>
-                                {tr('Share location')}
-                            </Text>
-                        </Pressable>
                     </ScrollView>
-                    <View style={[styles.composer, { paddingBottom: bottomGap }]}>
-                        <Pressable onPress={takePhoto} style={styles.iconButton} accessibilityRole='button' accessibilityLabel={tr('Take a photo')} testID='chat-photo'>
-                            <Camera size={24} color={BRAND.navy} />
+                    <View style={[styles.composer, { paddingBottom: attach ? 10 : bottomGap }]}>
+                        <Pressable
+                            onPress={toggleAttach}
+                            style={[styles.iconButton, attach && styles.iconButtonOn]}
+                            accessibilityRole='button'
+                            accessibilityLabel={attach ? tr('Close') : tr('Attach')}
+                            accessibilityState={{ expanded: attach }}
+                            testID='chat-attach'
+                        >
+                            {attach ? <X size={22} color='#fff' weight='bold' /> : <Plus size={24} color={BRAND.navy} weight='bold' />}
                         </Pressable>
                         <View style={styles.inputBox}>
                             <TextInput
                                 value={draft}
                                 onChangeText={setDraft}
+                                onFocus={() => setAttach(false)}
                                 placeholder={tr('Type a message…')}
                                 placeholderTextColor='#8A96A8'
                                 style={styles.input}
@@ -575,11 +604,13 @@ const DriverChatRoomScreen = ({ route }) => {
                             <PaperPlaneRight size={22} color='#fff' weight='fill' />
                         </Pressable>
                     </View>
+                    {attach ? <ChatAttachPanel onPick={onAttach} bottomGap={bottomGap} /> : null}
                 </>
             )}
 
             <ChatLocationSheet
-                visible={sheet}
+                visible={!!sheet}
+                initialMode={sheet === 'once' ? 'once' : 'live'}
                 name={room.title ?? ''}
                 stopPlace={stop?.place}
                 canLiveUntilStop={Boolean(room.stop_id) && !stop?.done}
@@ -651,6 +682,7 @@ const styles = StyleSheet.create({
     quickChip: { height: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: BRAND.radius, borderWidth: 1, borderColor: BRAND.border, backgroundColor: '#fff' },
     composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 16, paddingTop: 10, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: BRAND.border },
     iconButton: { width: 44, height: 44, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: BRAND.border, alignItems: 'center', justifyContent: 'center' },
+    iconButtonOn: { backgroundColor: BRAND.navy, borderColor: BRAND.navy },
     inputBox: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: BRAND.border, borderRadius: BRAND.radius, flexDirection: 'row', alignItems: 'center', paddingLeft: 12 },
     input: { flex: 1, maxHeight: 110, fontFamily: 'Anuphan', fontSize: 15, color: BRAND.navy, paddingVertical: 8 },
     mic: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },

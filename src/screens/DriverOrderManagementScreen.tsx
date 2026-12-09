@@ -3,7 +3,7 @@ import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/nativ
 import { FlatList, RefreshControl, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text, Spinner } from 'tamagui';
-import { MagnifyingGlass, QrCode, X } from 'phosphor-react-native';
+import { CalendarBlank, ClipboardText, ClockCounterClockwise, CloudSlash, MagnifyingGlass, QrCode, X } from 'phosphor-react-native';
 import { toast } from '@backpackapp-io/react-native-toast';
 import { format } from '../utils/dates';
 import { useOrderManager } from '../contexts/OrderManagerContext';
@@ -11,6 +11,7 @@ import { useNotification } from '../contexts/NotificationContext';
 import { useAuth } from '../contexts/AuthContext';
 import useSocketClusterClient from '../hooks/use-socket-cluster-client';
 import JobListCard from '../components/JobListCard';
+import EmptyState from '../components/EmptyState';
 import { QrCodeScanner } from '../components/QrCodeScanner';
 import { groupJobs, matchesQuery } from '../utils/job-search';
 import { plainOrder } from '../utils/home-week';
@@ -38,6 +39,8 @@ const DriverOrderManagementScreen = () => {
         reloadRecentOrders,
         isFetchingCurrentOrders,
         isFetchingRecentOrders,
+        activeOrdersError,
+        recentOrdersError,
         reloadNearbyOrders,
     } = useOrderManager();
     const { listen } = useSocketClusterClient();
@@ -165,14 +168,50 @@ const DriverOrderManagementScreen = () => {
         ['history', tr('History')],
     ];
 
-    const Empty = () => (
-        <View style={styles.empty}>
-            {refreshing ? <Spinner color={BRAND.orange} /> : null}
-            <Text color={BRAND.textSecondary} textAlign='center'>
-                {refreshing ? tr('Loading jobs...') : searching ? tr('No job matches "{q}"', { q: query.trim() }) : tab === 'history' ? tr('No finished jobs yet.') : tr('No jobs here. Pull down to refresh.')}
-            </Text>
-        </View>
-    );
+    // 4G: an icon box for each empty case instead of a plain line (and a retry when the load failed)
+    const loadError = tab === 'history' && !searching ? recentOrdersError : activeOrdersError;
+    const Empty = () => {
+        if (refreshing) {
+            return (
+                <View style={styles.empty}>
+                    <Spinner color={BRAND.orange} />
+                    <Text color={BRAND.textSecondary} textAlign='center'>
+                        {tr('Loading jobs...')}
+                    </Text>
+                </View>
+            );
+        }
+        const box = (props) => (
+            <View style={styles.emptyWrap}>
+                <EmptyState {...props} />
+            </View>
+        );
+        if (searching) {
+            return box({
+                icon: MagnifyingGlass,
+                title: tr('No job matches "{q}"', { q: query.trim() }),
+                note: tr('Try the tracking no., house no., place, customer name or phone.'),
+                actionLabel: tr('Clear search'),
+                onAction: () => setQuery(''),
+                testID: 'jobs-empty-search',
+            });
+        }
+        if (loadError) {
+            return box({
+                icon: CloudSlash,
+                tone: 'error',
+                title: tr('Could not load jobs'),
+                note: tr('Could not reach the server. Check the internet and try again.'),
+                actionLabel: tr('Try again'),
+                onAction: onRefresh,
+                testID: 'jobs-error',
+            });
+        }
+        if (tab === 'history')
+            return box({ icon: ClockCounterClockwise, title: tr('No finished jobs yet'), note: tr('Jobs you have delivered are kept here.'), testID: 'jobs-empty-history' });
+        if (tab === 'upcoming') return box({ icon: CalendarBlank, title: tr('No upcoming jobs yet'), note: tr('Jobs for the next days show here.'), testID: 'jobs-empty-upcoming' });
+        return box({ icon: ClipboardText, title: tr('No jobs today'), note: tr('New jobs from the office show here. Pull down to refresh.'), testID: 'jobs-empty-today' });
+    };
 
     return (
         <View style={{ flex: 1, backgroundColor: BRAND.background }}>
@@ -264,16 +303,48 @@ const DriverOrderManagementScreen = () => {
 const styles = StyleSheet.create({
     header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: BRAND.border },
     searchRow: { flexDirection: 'row', gap: 8, marginHorizontal: 16, marginTop: 12 },
-    searchBox: { flex: 1, height: 48, borderWidth: 1, borderColor: BRAND.border, borderRadius: BRAND.radius, backgroundColor: '#fff', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12 },
+    searchBox: {
+        flex: 1,
+        height: 48,
+        borderWidth: 1,
+        borderColor: BRAND.border,
+        borderRadius: BRAND.radius,
+        backgroundColor: '#fff',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingLeft: 12,
+    },
     searchInput: { flex: 1, height: '100%', fontFamily: 'Anuphan', fontSize: 15, color: BRAND.navy },
     clear: { width: 44, height: '100%', alignItems: 'center', justifyContent: 'center' },
     scanButton: { width: 48, height: 48, borderRadius: BRAND.radius, borderWidth: 1, borderColor: BRAND.border, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-    segment: { flexDirection: 'row', marginHorizontal: 16, marginTop: 12, borderWidth: 1, borderColor: BRAND.border, borderRadius: BRAND.radius, overflow: 'hidden', backgroundColor: '#fff' },
+    segment: {
+        flexDirection: 'row',
+        marginHorizontal: 16,
+        marginTop: 12,
+        borderWidth: 1,
+        borderColor: BRAND.border,
+        borderRadius: BRAND.radius,
+        overflow: 'hidden',
+        backgroundColor: '#fff',
+    },
     segmentItem: { flex: 1, height: 42, alignItems: 'center', justifyContent: 'center' },
     segmentDivider: { borderLeftWidth: 1, borderLeftColor: BRAND.border },
     segmentActive: { backgroundColor: BRAND.navy },
     empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 40, paddingHorizontal: 24 },
-    scanHeader: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 8, backgroundColor: 'rgba(17,24,39,0.6)' },
+    emptyWrap: { paddingHorizontal: 16, paddingTop: 16 },
+    scanHeader: {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        top: 0,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        paddingHorizontal: 12,
+        paddingBottom: 8,
+        backgroundColor: 'rgba(17,24,39,0.6)',
+    },
     scanClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });
 

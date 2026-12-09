@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from 'tamagui';
-import { format, orderLocalDay } from "../utils/dates";
+import { format, orderLocalDay } from '../utils/dates';
 import { Order } from '@fleetbase/sdk';
 import { useAuth } from './AuthContext';
 import useFleetbase from '../hooks/use-fleetbase';
@@ -44,6 +44,9 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
 
     const [isFetchingActiveOrders, setIsFetchingActiveOrders] = useState(false);
     const [isFetchingRecentOrders, setIsFetchingRecentOrders] = useState(false);
+    // 4G: the last load failed (the screens show "could not load" + retry instead of an empty list)
+    const [activeOrdersError, setActiveOrdersError] = useState<string | null>(null);
+    const [recentOrdersError, setRecentOrdersError] = useState<string | null>(null);
     const [isFetchingNearbyOrders, setIsFetchingNearbyOrders] = useState(false);
 
     // Define statuses to exclude from active orders
@@ -124,8 +127,10 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
                     const fetchedOrders = await queryOrders({ driver_assigned: driver.id, active: true, limit: -1, ...params }, setLoadingFlag ? setIsFetchingActiveOrders : null);
                     setAllActiveOrders(serializeCollection(fetchedOrders));
                     hasLoadedActiveRef.current = true;
+                    setActiveOrdersError(null);
                 } catch (error) {
                     console.warn('Unable to load active orders for driver:', error);
+                    if (setLoadingFlag) setActiveOrdersError(error?.message ? String(error.message) : tr('Unable to load orders. Pull down to try again.'));
                     // Keep the cached list (e.g. no signal): the driver still sees their jobs
                     if (setLoadingFlag) {
                         toast.error(error?.message ? String(error.message) : tr('Unable to load orders. Pull down to try again.'));
@@ -150,9 +155,11 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
                 const fetchedOrders = await recentOrdersPromiseRef.current;
                 setAllRecentOrders(serializeCollection(fetchedOrders));
                 hasLoadedRecentRef.current = true;
+                setRecentOrdersError(null);
             } catch (error) {
                 console.warn('Unable to load recent orders for driver:', error);
                 setAllRecentOrders([]);
+                setRecentOrdersError(error?.message ? String(error.message) : tr('Unable to load orders. Pull down to try again.'));
             } finally {
                 recentOrdersPromiseRef.current = null;
             }
@@ -250,7 +257,10 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
     );
 
     // Joins a fetch that is already running instead of starting a second one
-    const reloadActiveOrders = useCallback((params: Record<string, any> = {}, options: { setLoadingFlag?: boolean } = {}) => fetchActiveOrders(params, { ...options, force: true }), [fetchActiveOrders]);
+    const reloadActiveOrders = useCallback(
+        (params: Record<string, any> = {}, options: { setLoadingFlag?: boolean } = {}) => fetchActiveOrders(params, { ...options, force: true }),
+        [fetchActiveOrders]
+    );
 
     // The day's orders come from the active orders
     const reloadCurrentOrders = reloadActiveOrders;
@@ -281,6 +291,8 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
             reloadCurrentOrders,
             isFetchingActiveOrders,
             isFetchingRecentOrders,
+            activeOrdersError,
+            recentOrdersError,
             isFetchingCurrentOrders: isFetchingActiveOrders,
             activeOrderMarkedDates,
             updateStorageOrder,
@@ -302,6 +314,8 @@ export const OrderManagerProvider: React.FC = ({ children }) => {
             reloadOrders,
             isFetchingActiveOrders,
             isFetchingRecentOrders,
+            activeOrdersError,
+            recentOrdersError,
             activeOrderMarkedDates,
             reloadRecentOrders,
             reloadActiveOrders,
