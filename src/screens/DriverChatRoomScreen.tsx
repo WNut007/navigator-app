@@ -23,6 +23,7 @@ import { BRAND } from '../constants/brand';
 import { tr } from '../utils/tr';
 
 const ROOM_POLL_MS = 5000;
+const QUICK_BAR_HEIGHT = 52;
 
 const hhmm = (value) => {
     const date = value ? new Date(value) : null;
@@ -171,8 +172,9 @@ const Bubble = ({ message, onRetry, onOpenPhoto, onStopLive, myPosition, showSen
             ) : message.failed ? (
                 <Pressable onPress={() => onRetry(message)} style={styles.meta} accessibilityRole='button' testID='chat-retry-send'>
                     <WarningCircle size={14} color={BRAND.red} />
-                    <Text color={BRAND.red} fontSize={12}>
+                    <Text color={BRAND.red} fontSize={12} style={styles.failText}>
                         {tr('Not sent. Tap to try again.')}
+                        {message.error ? `\n${message.error}` : ''}
                     </Text>
                 </Pressable>
             ) : (
@@ -621,6 +623,7 @@ const styles = StyleSheet.create({
     liveOff: { backgroundColor: BRAND.navyMuted },
     stopLive: { alignSelf: 'flex-start', paddingVertical: 2 },
     list: { flex: 1 },
+    failText: { textAlign: 'right', flexShrink: 1, maxWidth: 280 },
     newLine: { flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4 },
     newRule: { flex: 1, height: 1, backgroundColor: BRAND.orange },
     pillWrap: { position: 'absolute', left: 0, right: 0, bottom: 12, alignItems: 'center' },
@@ -639,9 +642,10 @@ const styles = StyleSheet.create({
         shadowOffset: { width: 0, height: 4 },
     },
     // fixed one-line bar: without flexGrow 0 it shares the height with the message list (tall when empty, squashed when full)
-    quickBar: { flexGrow: 0, flexShrink: 0 },
-    quick: { gap: 8, paddingHorizontal: 16, paddingVertical: 8, alignItems: 'center' },
-    quickChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: BRAND.radius, borderWidth: 1, borderColor: BRAND.border, backgroundColor: '#fff' },
+    // fixed heights: on Android a horizontal ScrollView left to size itself got squashed by the message list
+    quickBar: { height: QUICK_BAR_HEIGHT, minHeight: QUICK_BAR_HEIGHT, maxHeight: QUICK_BAR_HEIGHT, flexGrow: 0, flexShrink: 0 },
+    quick: { gap: 8, paddingHorizontal: 16, alignItems: 'center', height: QUICK_BAR_HEIGHT },
+    quickChip: { height: 36, justifyContent: 'center', paddingHorizontal: 12, borderRadius: BRAND.radius, borderWidth: 1, borderColor: BRAND.border, backgroundColor: '#fff' },
     composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 16, paddingTop: 10, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: BRAND.border },
     iconButton: { width: 44, height: 44, borderRadius: BRAND.radius, borderWidth: 1.5, borderColor: BRAND.border, alignItems: 'center', justifyContent: 'center' },
     inputBox: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: BRAND.border, borderRadius: BRAND.radius, flexDirection: 'row', alignItems: 'center', paddingLeft: 12 },

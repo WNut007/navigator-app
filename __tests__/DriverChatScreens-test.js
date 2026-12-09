@@ -176,7 +176,7 @@ describe('chat room (10C)', () => {
             byTestId(renderer, 'chat-send').props.onPress();
             await flush();
         });
-        expect(texts(renderer)).toContain('Not sent. Tap to try again.');
+        expect(texts(renderer)).toContain('Not sent. Tap to try again.\noffline');
         ReactTestRenderer.act(() => renderer.unmount());
     });
 
