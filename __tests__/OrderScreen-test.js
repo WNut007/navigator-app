@@ -93,7 +93,12 @@ jest.mock('../src/utils/location', () => ({
 jest.mock('../src/contexts/AuthContext', () => ({ useAuth: () => ({ driver: { id: 'd' } }) }));
 jest.mock('../src/contexts/OrderManagerContext', () => ({ useOrderManager: () => ({ updateStorageOrder: jest.fn(), setDimissedOrders: jest.fn() }) }));
 jest.mock('../src/contexts/TempStoreContext', () => ({ useTempStore: () => ({ store: {}, removeValue: jest.fn() }) }));
-jest.mock('../src/hooks/use-socket-cluster-client', () => () => ({ listen: async () => null }));
+let mockSocketHandler = null;
+const mockListen = async (channel, handler) => {
+    mockSocketHandler = handler;
+    return { stop: jest.fn() };
+};
+jest.mock('../src/hooks/use-socket-cluster-client', () => () => ({ listen: mockListen }));
 const mockAdapter = {};
 jest.mock('../src/hooks/use-fleetbase', () => () => ({ adapter: mockAdapter }));
 jest.mock('../src/hooks/use-promise-with-loading', () => () => ({ runWithLoading: (p) => p, isLoading: () => false }));
@@ -156,6 +161,30 @@ describe('OrderScreen', () => {
         expect(all).toContain('CHATUCHAK WEEKEND MARKET');
         expect(all).toContain('Proof: Signature');
         expect(renderer.root.findByProps({ testID: 'slide-to-confirm' }).props.accessibilityLabel).toBe('Heading to pickup');
+    });
+
+    it('reloads once for the burst of socket events of one status change, and not for the status it already has', async () => {
+        mockNext.mockResolvedValue([]);
+        const { Order } = require('@fleetbase/sdk');
+        mockReload.mockResolvedValue(new Order(job({ status: 'completed' })));
+        const renderer = await render(job());
+        jest.useFakeTimers();
+        try {
+            await ReactTestRenderer.act(async () => {
+                for (let i = 0; i < 4; i++) mockSocketHandler({ event: 'order.updated', data: { status: 'completed' } });
+                jest.advanceTimersByTime(1000);
+            });
+            expect(mockReload).toHaveBeenCalledTimes(1);
+
+            await ReactTestRenderer.act(async () => {
+                mockSocketHandler({ event: 'order.completed', data: { status: 'completed' } });
+                jest.advanceTimersByTime(1000);
+            });
+            expect(mockReload).toHaveBeenCalledTimes(1);
+            await ReactTestRenderer.act(async () => renderer.unmount());
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('sends the only next step when the driver slides', async () => {

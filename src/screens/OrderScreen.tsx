@@ -9,6 +9,7 @@ import { Order, Place } from '@fleetbase/sdk';
 import { format as formatDate } from '../utils/dates';
 import { getCoordinates } from '../utils/location';
 import { toast } from '../utils/toast';
+import { coalesce } from '../utils/coalesce';
 import { useAuth } from '../contexts/AuthContext';
 import { useOrderManager } from '../contexts/OrderManagerContext';
 import { useTempStore } from '../contexts/TempStoreContext';
@@ -68,7 +69,10 @@ const OrderScreen = ({ route }) => {
     // ShipCode: a proof that was uploaded but whose status update failed; reused when the driver retries
     // the same step, so they don't have to sign/scan/photograph again
     const pendingProofRef = useRef<{ code: string; proof: any } | null>(null);
-    const listenerRef = useRef();
+    // The order as last rendered: the socket listener outlives many renders and must not compare with an old copy
+    const orderRef = useRef(order);
+    orderRef.current = order;
+    const reloadOrderRef = useRef(null);
     const activitySheetRef = useRef();
     const status = order.getAttribute('status');
     const isAdhoc = order.getAttribute('adhoc') === true;
@@ -235,7 +239,7 @@ const OrderScreen = ({ route }) => {
 
     const reloadOrder = useCallback(async () => {
         try {
-            const reloadedOrder = await runWithLoading(order.reload(), 'isReloading');
+            const reloadedOrder = await runWithLoading(orderRef.current.reload(), 'isReloading');
             updateOrder(reloadedOrder);
             setStepsVersion((value) => value + 1);
         } catch (err) {
@@ -243,6 +247,7 @@ const OrderScreen = ({ route }) => {
             toast.error(errorMessage(err, tr('Unable to load the order. Pull down to try again.')));
         }
     }, [order]);
+    reloadOrderRef.current = reloadOrder;
 
     const setOrderDestination = useCallback(
         async (waypoint) => {
@@ -437,9 +442,10 @@ const OrderScreen = ({ route }) => {
     }, [adapter]);
 
     useEffect(() => {
-        if (listenerRef.current) {
-            return;
-        }
+        let stopped = false;
+        let activeListener = null;
+        // one reload for the burst of events a single status change sends
+        const reloadOnce = coalesce(() => reloadOrderRef.current?.());
 
         const listenForUpdates = async () => {
             const listener = await listen(`order.${order.id}`, (event) => {
@@ -448,21 +454,23 @@ const OrderScreen = ({ route }) => {
                 if (isUpdatingActivity && isUpdatingActivity.current === true) {
                     return;
                 }
-                if (order.getAttribute('status') !== event.data.status) {
-                    reloadOrder();
+                if (orderRef.current.getAttribute('status') !== event?.data?.status) {
+                    reloadOnce();
                 }
             });
-            if (listener) {
-                listenerRef.current = listener;
+            if (stopped) {
+                listener?.stop();
+            } else {
+                activeListener = listener;
             }
         };
 
         listenForUpdates();
 
         return () => {
-            if (listenerRef.current) {
-                listenerRef.current.stop();
-            }
+            stopped = true;
+            reloadOnce.cancel();
+            activeListener?.stop();
         };
     }, [listen, order.id]);
 
