@@ -226,6 +226,8 @@ const ProofOfDeliveryScreen = ({ route }) => {
                 <SignatureCanvas
                     ref={signatureScreenRef}
                     onOK={handleSignatureCompleted}
+                    // only the signature itself, not the whole (mostly blank) drawing area
+                    trimWhitespace={true}
                     backgroundColor={'white'}
                     style={{ backgroundColor: 'white', flex: 1, width: '100%', height: '100%' }}
                     webStyle={signatureWebStyle}
