@@ -255,7 +255,8 @@ export default class DriverAppAdapter extends BrowserAdapter {
         const limit = wantsAll ? MAX_PAGE_SIZE : Math.min(MAX_PAGE_SIZE, Number(query.limit));
 
         const orders = [];
-        for (let page = 1; page <= MAX_PAGES; page++) {
+        const firstPage = wantsAll ? 1 : Math.max(1, Number(query.page) || 1);
+        for (let page = firstPage; page < firstPage + MAX_PAGES; page++) {
             const response = await this.send('GET', 'orders', { scope, limit, page }, options);
             const rows = Array.isArray(response) ? response : (response?.data ?? []);
             orders.push(...rows);

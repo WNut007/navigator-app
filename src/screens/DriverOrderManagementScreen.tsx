@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { FlatList, RefreshControl, Platform } from 'react-native';
-import { Text, YStack, XStack, Separator, useTheme } from 'tamagui';
+import { Button, Text, YStack, XStack, Separator, useTheme } from 'tamagui';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { faInfoCircle } from '@fortawesome/free-solid-svg-icons';
 import { endOfYear, format, startOfYear, subDays } from "../utils/dates";
@@ -286,9 +286,14 @@ const DriverOrderManagementScreen = () => {
                 />
             </YStack>
             <YStack bg='$surface' px='$3' py='$4' borderBottomWidth={1} borderTopWidth={0} borderColor={isDarkMode ? '$borderColor' : '$borderColorWithShadow'}>
-                <Text color='$textPrimary' fontSize='$8' fontWeight='bold' mb='$1'>
-                    {tr('{day} orders', { day: todayString })}
-                </Text>
+                <XStack alignItems='center' justifyContent='space-between' space='$2' mb='$1'>
+                    <Text flex={1} color='$textPrimary' fontSize='$8' fontWeight='bold' numberOfLines={1}>
+                        {tr('{day} orders', { day: todayString })}
+                    </Text>
+                    <Button size='$3' onPress={() => navigation.navigate('OrderHistory')}>
+                        <Button.Text>{tr('Job history')}</Button.Text>
+                    </Button>
+                </XStack>
                 <XStack space='$2' alignItems='center'>
                     <Text color='$textSecondary' fontSize='$5'>
                         {tr(currentOrders.length === 1 ? '{n} order' : '{n} orders', { n: currentOrders.length })}

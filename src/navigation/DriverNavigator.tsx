@@ -27,6 +27,7 @@ import { useTempStore } from '../contexts/TempStoreContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import DriverDashboardScreen from '../screens/DriverDashboardScreen';
 import DriverOrderManagementScreen from '../screens/DriverOrderManagementScreen';
+import OrderHistoryScreen from '../screens/OrderHistoryScreen';
 import OrderScreen from '../screens/OrderScreen';
 import EntityScreen from '../screens/EntityScreen';
 import ProofOfDeliveryScreen from '../screens/ProofOfDeliveryScreen';
@@ -218,6 +219,14 @@ const DriverTaskTab = createNativeStackNavigator({
         DriverOrderManagement: {
             screen: DriverOrderManagementScreen,
             options: ({ route, navigation }) => {
+                return {
+                    headerShown: false,
+                };
+            },
+        },
+        OrderHistory: {
+            screen: OrderHistoryScreen,
+            options: () => {
                 return {
                     headerShown: false,
                 };

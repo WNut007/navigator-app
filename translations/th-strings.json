@@ -270,5 +270,8 @@
   "{n} orders": "{n} งาน",
   "{n} stop left": "เหลือ {n} จุด",
   "{n} stops left": "เหลือ {n} จุด",
-  "Scan the QR code": "สแกน QR code"
+  "Scan the QR code": "สแกน QR code",
+  "Job history": "ประวัติงาน",
+  "No finished jobs yet": "ยังไม่มีงานที่เสร็จแล้ว",
+  "Could not load the job history": "โหลดประวัติงานไม่สำเร็จ"
 }
