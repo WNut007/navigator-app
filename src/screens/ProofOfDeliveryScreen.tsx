@@ -258,6 +258,8 @@ const ProofOfDeliveryScreen = ({ route }) => {
                 <SignatureCanvas
                     ref={signatureScreenRef}
                     onOK={handleSignatureCompleted}
+                    // only the signature itself, not the whole (mostly blank) pad
+                    trimWhitespace={true}
                     onEmpty={() => toast.error(tr('Ask the recipient to sign first.'))}
                     descriptionText=''
                     backgroundColor='white'

@@ -57,9 +57,9 @@
 
 ## Next (earlier list)
 1. Unregister SMS/create-account screens.
-2. Order history screen (mockup first).
+2. ~~Order history screen~~ (History tab on Jobs; shows the newest jobs of one request).
 3. Inline retry on the job detail instead of toast only (mockup first).
-4. POD polish: EXIF rotation, signature trim, scanner header (mockup first).
+4. ~~POD polish~~: scanner header (round 4). 2026-12-11, to try on a phone: photos are resized to 1024 px and turned upright (the resizer's native module is reachable again), signatures are saved cropped to the ink, one order reload for a burst of socket events.
 5. Offline: GPS batch (`POST locations`), queue for status/POD.
 
 ## Seen on the device, to fix (mockup first)

@@ -1,5 +1,5 @@
 import Config from 'react-native-config';
-import { Platform, ActionSheetIOS, Alert, Image } from 'react-native';
+import { Platform, ActionSheetIOS, Alert } from 'react-native';
 import { Collection, lookup } from '@fleetbase/sdk';
 import storage, { getString } from './storage';
 import { capitalize } from './format';
@@ -12,52 +12,21 @@ import NavigatorConfig from '../../navigator.config';
 import ImageResizer from '@bam.tech/react-native-image-resizer';
 import { tr } from './tr';
 
-// Image.getSize is callback based, so wrap it to be awaitable. Resolves null
-// instead of rejecting so callers can decide how to degrade, matching how the
-// other promise wrappers in this app handle failure.
-function getImageSize(uri: string): Promise<{ width: number, height: number } | null> {
-    return new Promise((resolve) => {
-        Image.getSize(uri, (width, height) => resolve({ width, height }), () => resolve(null));
-    });
-}
-
+/**
+ * The photo as a JPEG of at most `maxSize` px on its longest side. The resizer turns the pixels the way the photo's
+ * EXIF flag says and writes no EXIF, so it looks the same everywhere and carries no GPS position.
+ *
+ * ShipCode: if the resizer fails, the original is sent rather than losing the proof (the driver API accepts up to
+ * 10 MB per photo).
+ */
 export async function resizePhoto(uri: string, maxSize = 1024): Promise<string> {
-    const MAX_DIMENSION = maxSize;
-
-    // Measure the photo itself, not the device screen
-    const size = await getImageSize(uri);
-
-    // If the image can't be read, upload it as-is rather than lose the photo
-    if (!size) {
-        return uri;
-    }
-
-    const { width, height } = size;
-    // preserve aspect ratio
-    const ratio = Math.min(MAX_DIMENSION / width, MAX_DIMENSION / height, 1);
-
-    const targetWidth = Math.floor(width * ratio);
-    const targetHeight = Math.floor(height * ratio);
-
-    // ShipCode: on RN 0.86 the resizer's native module can be missing (the upstream patch reaches it the
-    // old way, which returns null): send the original photo then instead of failing the proof silently.
-    // The driver API accepts up to 10 MB per photo.
     if (!ImageResizer || typeof ImageResizer.createResizedImage !== 'function') {
         return uri;
     }
 
     try {
-        const resized = await ImageResizer.createResizedImage(
-            uri,
-            targetWidth,
-            targetHeight,
-            'JPEG',
-            80, // quality 0–100
-            0, // rotation
-            undefined, // let it pick a temp path
-            false,
-            { mode: 'contain' }
-        );
+        // A square box, not the measured size: width and height swap when the EXIF flag turns the photo
+        const resized = await ImageResizer.createResizedImage(uri, maxSize, maxSize, 'JPEG', 80, 0, undefined, false, { mode: 'contain', onlyScaleDown: true });
 
         return resized.uri;
     } catch (error) {

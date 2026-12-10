@@ -36,6 +36,8 @@ const imageResizerEntrypoints = [
     path.join(__dirname, '..', 'node_modules', '@bam.tech', 'react-native-image-resizer', 'lib', 'module', 'index.js'),
 ];
 
+const imageResizerBuildGradle = path.join(__dirname, '..', 'node_modules', '@bam.tech', 'react-native-image-resizer', 'android', 'build.gradle');
+
 const reactNativeBlurPodspec = path.join(
     __dirname,
     '..',
@@ -269,6 +271,25 @@ const ImageResizer = isTurboModuleEnabled
     }
 }
 
+// Its codegen config is removed (patchStaleCodegenPackageJsons), so as a TurboModule it has no native bindings and
+// resolves to null. Built as a classic module it is reached through React Native's interop layer, like react-native-fs.
+function patchImageResizerAndroidBridgeMode() {
+    if (!fs.existsSync(imageResizerBuildGradle)) {
+        return;
+    }
+
+    const original = fs.readFileSync(imageResizerBuildGradle, 'utf8');
+    const buildGradle = original.replace(
+        'return rootProject.hasProperty("newArchEnabled") && rootProject.getProperty("newArchEnabled") == "true"',
+        'return false'
+    );
+
+    if (buildGradle !== original) {
+        fs.writeFileSync(imageResizerBuildGradle, buildGradle);
+        console.log('Patched @bam.tech/react-native-image-resizer Android build for bridge mode.');
+    }
+}
+
 function patchReactNativeBlurPodspec() {
     if (!fs.existsSync(reactNativeBlurPodspec)) {
         return;
@@ -499,6 +520,7 @@ function patchKotlinGradleNodeResolution(buildGradlePath, packageName) {
 patchImageResizerPodspec();
 patchImageResizerIOSBridgeMode();
 patchImageResizerJSEntrypoints();
+patchImageResizerAndroidBridgeMode();
 patchReactNativeBlurPodspec();
 patchReactNativeBlurIOSBridgeMode();
 patchReactNativeI18nGradle();
