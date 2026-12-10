@@ -322,12 +322,14 @@ const OrderScreen = ({ route }) => {
 
     const sendOrderActivityUpdate = useCallback(
         async (activity, proof) => {
-            setActivityLoading(activity.code);
-
+            // The spinner starts only when the update is sent: a driver who comes back from the scanner without
+            // a proof has not updated anything.
             if (activity.require_pod && !proof) {
                 activitySheetRef.current?.closeBottomSheet();
                 return navigation.navigate('ProofOfDelivery', { activity, order: order.serialize(), waypoint: destination.serialize() });
             }
+
+            setActivityLoading(activity.code);
 
             // Track current destination
             const previousDestination = getOrderDestination(order, adapter);
