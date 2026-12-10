@@ -181,8 +181,18 @@ const ProofOfDeliveryScreen = ({ route }) => {
         return (
             <YStack bg='transparent' flex={1}>
                 <LoadingOverlay visible={isLoading} text={loadingOverlayMessage} textColor={isDarkMode ? '$textPrimary' : '$white'} />
-                <CustomHeader headerTransparent={true} headerShadowVisible={false} headerLeft={<BackButton />} headerLeftStyle={{ paddingLeft: 10 }} />
                 <QrCodeScanner onScan={handleQrCodeScan} />
+                {/* After the camera and on top of it: before, the live preview covered the bar with the back button */}
+                <YStack position='absolute' top={0} left={0} right={0} zIndex={10}>
+                    <CustomHeader
+                        title={tr('Scan the QR code')}
+                        titleColor='#fff'
+                        backgroundColor='rgba(0,0,0,0.6)'
+                        headerShadowVisible={false}
+                        headerLeft={<BackButton bg='rgba(255,255,255,0.2)' iconColor='$white' />}
+                        headerLeftStyle={{ paddingLeft: 10 }}
+                    />
+                </YStack>
                 <YStack position='absolute' bottom={40} left={0} right={0} alignItems='center'>
                     <Button size='$4' bg='rgba(0,0,0,0.6)' borderColor='$white' borderWidth={1} onPress={() => setManualStep('code')}>
                         <Button.Text color='$white'>{tr('Enter code instead')}</Button.Text>

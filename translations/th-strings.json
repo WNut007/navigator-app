@@ -269,5 +269,6 @@
   "{n} order": "{n} งาน",
   "{n} orders": "{n} งาน",
   "{n} stop left": "เหลือ {n} จุด",
-  "{n} stops left": "เหลือ {n} จุด"
+  "{n} stops left": "เหลือ {n} จุด",
+  "Scan the QR code": "สแกน QR code"
 }
