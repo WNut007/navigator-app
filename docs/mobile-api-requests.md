@@ -11,9 +11,9 @@ Append requests here (endpoint, why, request/response, priority). Nut forwards t
 - **Response:** 201 + proof (`id`) as today; 400 if the code doesn't match. Please store the photo with the proof and flag it as manual so the console shows "entered by hand".
 - Also confirm: when the subject is the order itself, is `/proofs/qr/{orderId}` accepted, or must the app call `/proofs/qr` without a subject?
 
-### 2. Socket token — priority: medium
-- **Endpoint:** `POST socket/token` (app already calls it; 404 → stays anonymous)
-- **Why:** live order updates without polling. Contract says socket auth is not enabled yet.
+### 2. Socket token — DONE (checked 2026-12-11, fleetbase docs/socket-findings.md)
+- **Endpoint:** `POST /driver/v1/socket/token` exists and socket auth is on (`enforce`); the app got 200 on every call from 5 Dec. The old "404 → anonymous" note was never seen on our server.
+- **Phones:** the socket address comes from the build (`SOCKETCLUSTER_HOST` / `PORT` / `SECURE` repo variables, 12 Dec) or Server settings → Advanced.
 - **Request:** none (bearer token). **Response:** `{ "token": "<signed socket JWT>", "expires_at": "…" }` scoped to the driver's own channels (`driver.{id}`, `order.{id}` of assigned orders, vehicle).
 
 ### 3. Background GPS payload — priority: medium

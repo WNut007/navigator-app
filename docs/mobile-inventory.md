@@ -40,7 +40,7 @@ Status legend: **OK** = wired to `/driver/v1` and expected to work · **Partial*
 | Account / settings | `screens/DriverAccountScreen.tsx` | Partial / Broken | Language + theme + clear cache work locally. Email / phone / name rows navigate to `EditAccountProperty`, **which is not registered** in any navigator (tap does nothing / dev warning). Profile photo change → `PUT drivers/{id}` → adapter maps to `GET me` (no-op). Terms / privacy open **fleetbase.io** URLs. |
 | Fleet / vehicle / location edit | `DriverFleetScreen`, `FleetScreen`, `VehicleScreen`, `EditLocationScreen`, `EditLocationCoordScreen`, `TestScreen` | Unused | Not registered in the driver navigator (only `TestScreen` in CoreStack). |
 | Push notifications | `contexts/NotificationContext.tsx`, `me/device` | Stub | Firebase not configured (contract). |
-| Live socket updates | `contexts/SocketClusterContext.native.tsx` | Partial | Calls `POST /driver/v1/socket/token` (**not in contract**); 404 → anonymous mode. Contract says socket auth not enabled yet. |
+| Live socket updates | `contexts/SocketClusterContext.native.tsx` | Partial | Calls `POST /driver/v1/socket/token`: route exists, socket auth is on (`enforce`), 200 since 5 Dec. Phones need the socket address (CI variables from 12 Dec) and LAN access to port 38000. |
 
 ## 2. Known leftovers
 
@@ -85,7 +85,7 @@ The live request path is clean: every app call goes through `DriverAppAdapter` �
 ## 5. API items (filed in `docs/mobile-api-requests.md` on 2026-12-05)
 
 1. QR POD typed by hand: confirm/add `manual: true` + `photo` on `POST orders/{id}/proofs/qr[/{subjectId}]`.
-2. `POST /driver/v1/socket/token` (socket auth) — used by the app, not in the contract.
+2. ~~`POST /driver/v1/socket/token`~~ — exists and works (socket auth on; checked 11 Dec).
 3. `GET orders/{id}/proofs` — show existing proofs on the job detail (optional).
 4. Profile edit (`PATCH me` name/photo) and change password — if wanted.
 5. Background GPS: confirm `POST location` accepts the extra fields (`timestamp`, `activity`, `is_moving`, `battery`) or switch the uploader to `POST locations` batch with `recorded_at`.

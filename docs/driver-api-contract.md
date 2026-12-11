@@ -40,7 +40,7 @@ login → orders (own only) → next → `started` → `arrived_port` (customer 
 
 - Positions are stored with x = longitude, y = latitude (spatial point); the API takes `latitude`/`longitude` fields.
 - Order statuses/steps come from the order config, so new flows (customs, multi-stop) need no app change: always render `next`.
-- Not covered yet: SMS login (needs an SMS provider), push notifications (Firebase), live socket updates (socket auth to be enabled), multi-stop subject ids for proofs (`/{subjectId}`) — to test with a multi-drop order.
+- Not covered yet: SMS login (needs an SMS provider), push notifications (Firebase), live socket updates (socket auth is on since late Nov; `POST /driver/v1/socket/token` returns the token — phones need the socket address and LAN access), multi-stop subject ids for proofs (`/{subjectId}`) — to test with a multi-drop order.
 
 ## Multi-drop (live since 2026-12-06, API image fleetbase/fleetbase-api:d222425, fleetops 5f89bd11)
 
