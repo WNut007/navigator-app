@@ -69,6 +69,9 @@ jobs:
                   # ShipCode: API server address baked into the build (repo variable, not a secret);
                   # empty = set it on the phone with an instance link
                   echo "FLEETBASE_HOST=${{ vars.FLEETBASE_HOST }}" >> .env
+                  echo "SOCKETCLUSTER_HOST=${{ vars.SOCKETCLUSTER_HOST }}" >> .env
+                  echo "SOCKETCLUSTER_PORT=${{ vars.SOCKETCLUSTER_PORT }}" >> .env
+                  echo "SOCKETCLUSTER_SECURE=${{ vars.SOCKETCLUSTER_SECURE }}" >> .env
                   echo "GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}" >> .env
                   echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> .env
                   echo "GOOGLE_IOS_CLIENT_ID=${{ secrets.GOOGLE_IOS_CLIENT_ID }}" >> .env
@@ -126,6 +129,9 @@ jobs:
                   # ShipCode: API server address baked into the build (repo variable, not a secret);
                   # empty = set it on the phone with an instance link
                   echo "FLEETBASE_HOST=${{ vars.FLEETBASE_HOST }}" >> .env
+                  echo "SOCKETCLUSTER_HOST=${{ vars.SOCKETCLUSTER_HOST }}" >> .env
+                  echo "SOCKETCLUSTER_PORT=${{ vars.SOCKETCLUSTER_PORT }}" >> .env
+                  echo "SOCKETCLUSTER_SECURE=${{ vars.SOCKETCLUSTER_SECURE }}" >> .env
                   echo "GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}" >> .env
                   echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> .env
                   echo "GOOGLE_IOS_CLIENT_ID=${{ secrets.GOOGLE_IOS_CLIENT_ID }}" >> .env
@@ -271,6 +277,9 @@ jobs:
                   # ShipCode: API server address baked into the build (repo variable, not a secret);
                   # empty = set it on the phone with an instance link
                   echo "FLEETBASE_HOST=${{ vars.FLEETBASE_HOST }}" >> .env
+                  echo "SOCKETCLUSTER_HOST=${{ vars.SOCKETCLUSTER_HOST }}" >> .env
+                  echo "SOCKETCLUSTER_PORT=${{ vars.SOCKETCLUSTER_PORT }}" >> .env
+                  echo "SOCKETCLUSTER_SECURE=${{ vars.SOCKETCLUSTER_SECURE }}" >> .env
                   echo "GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }}" >> .env
                   echo "GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}" >> .env
                   echo "GOOGLE_IOS_CLIENT_ID=${{ secrets.GOOGLE_IOS_CLIENT_ID }}" >> .env
